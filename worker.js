@@ -765,48 +765,120 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
 .aiTimer{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;margin-left:2px}
 .sendBtn.busy{background:var(--accent-hover)}
 
-/* Gemini-style Canvas Split Pane */
-.canvasPane{display:none;width:clamp(380px,46vw,680px);height:100%;background:var(--bg-side);border-left:1px solid var(--border);flex-direction:column;flex-shrink:0;z-index:25;position:relative}
+/* Gemini Canvas Workspace (True 2-pane: Chat | Resizer | Canvas) */
+body.canvasOpen .side{display:none}
+.cvSideToggle{display:none}
+body.canvasOpen .cvSideToggle{display:inline-flex}
+.canvasResizer{display:none;width:7px;flex-shrink:0;cursor:col-resize;background:var(--border);position:relative;z-index:26;transition:background .15s}
+.canvasResizer::after{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:3px;height:38px;border-radius:99px;background:var(--ink-3);opacity:0.45}
+.canvasResizer:hover,.canvasResizer.dragging{background:rgba(var(--accent-rgb),0.45)}
+body.canvasOpen .canvasResizer{display:block}
+body.resizing iframe{pointer-events:none}
+
+.canvasPane{display:none;width:58%;min-width:340px;max-width:78%;height:100%;background:var(--bg-side);flex-direction:column;flex-shrink:0;z-index:25;position:relative;box-shadow:-6px 0 24px rgba(15,23,42,0.06)}
 .canvasPane.show{display:flex;animation:canvasIn .18s ease-out}
-.canvasPane.full{position:fixed;inset:0;width:100%;border-left:0;z-index:110}
-@keyframes canvasIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
-.cvHead{height:60px;padding:0 10px 0 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-shrink:0}
-.cvTitle{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-size:14px;font-weight:700;color:var(--ink)}
-.cvTitle span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cvBadge{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);text-transform:uppercase;flex-shrink:0}
-.cvTabs{display:inline-flex;align-items:center;gap:2px;background:var(--bg-input);padding:3px;border-radius:10px;flex-shrink:0}
-.cvTab{height:28px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:600;color:var(--ink-2);display:inline-flex;align-items:center;gap:4px;transition:background .12s,color .12s}
-.cvTab.on{background:var(--bg-side);color:var(--accent);box-shadow:0 1px 4px rgba(15,23,42,0.08)}
+.canvasPane.full{position:fixed;inset:0;width:100%!important;max-width:100%!important;min-width:0;z-index:115}
+@keyframes canvasIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+
+.cvHead{height:58px;padding:0 10px 0 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-shrink:0;background:var(--bg-side)}
+.cvDocMeta{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+.cvDocIcon{width:30px;height:30px;border-radius:8px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.cvTitleInput{flex:1;min-width:70px;max-width:220px;border:1px solid transparent;border-radius:8px;padding:4px 7px;background:transparent;font-size:13.5px;font-weight:700;color:var(--ink);outline:none;text-overflow:ellipsis}
+.cvTitleInput:hover{background:var(--bg-hover)}
+.cvTitleInput:focus{background:var(--bg-side);border-color:var(--accent)}
+.cvVerSel{height:26px;padding:0 6px;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);color:var(--ink-2);font-size:11.5px;font-weight:600;cursor:pointer;outline:none;flex-shrink:0}
+.cvHistBtns{display:inline-flex;align-items:center;gap:1px;flex-shrink:0}
+.cvIconBtn{width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2);transition:background .12s,color .12s;flex-shrink:0;position:relative}
+.cvIconBtn:hover{background:var(--bg-hover);color:var(--ink)}
+.cvIconBtn.on{background:var(--accent-soft);color:var(--accent)}
+.cvIconBtn:disabled{opacity:0.35;cursor:default}
+.cvIconBtn .cvErrDot{position:absolute;top:1px;right:1px;min-width:14px;height:14px;font-size:9.5px;padding:0 3px}
+
+.cvTabs{display:inline-flex;align-items:center;gap:2px;background:var(--bg-input);padding:3px;border-radius:999px;flex-shrink:0}
+.cvTab{height:28px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:600;color:var(--ink-2);display:inline-flex;align-items:center;gap:5px;transition:background .12s,color .12s,box-shadow .12s}
+.cvTab.on{background:var(--bg-side);color:var(--ink);box-shadow:0 1px 4px rgba(15,23,42,0.12)}
+.cvActionsRow{display:inline-flex;align-items:center;gap:2px;flex-shrink:0}
 .cvErrDot{display:none;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--danger);color:#fff;font-size:10px;font-weight:700;align-items:center;justify-content:center}
 .cvErrDot.show{display:inline-flex}
-.cvToolbar{display:flex;align-items:center;gap:4px;padding:6px 12px;border-bottom:1px solid var(--border);background:var(--bg-app);flex-shrink:0;flex-wrap:wrap}
-.cvAct{height:30px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:600;color:var(--ink-2);background:var(--bg-input);display:inline-flex;align-items:center;gap:5px;transition:background .12s,color .12s}
+
+.cvSubBar{display:flex;align-items:center;gap:6px;padding:5px 12px;border-bottom:1px solid var(--border);background:var(--bg-app);font-size:11.5px;color:var(--ink-2);flex-shrink:0;flex-wrap:wrap}
+.cvSubBar .spacer{flex:1}
+.cvBadge{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--accent-soft);color:var(--accent);text-transform:uppercase;letter-spacing:0.03em}
+.cvToggle{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-size:11.5px;font-weight:500;color:var(--ink-2);user-select:none}
+.cvToggle input{accent-color:var(--accent);cursor:pointer}
+.cvVpBtns{display:inline-flex;gap:2px;background:var(--bg-input);padding:2px;border-radius:8px}
+.cvVpBtn{height:24px;padding:0 8px;border-radius:6px;font-size:11px;font-weight:600;color:var(--ink-2);display:inline-flex;align-items:center;gap:4px}
+.cvVpBtn.on{background:var(--bg-side);color:var(--accent);box-shadow:0 1px 3px rgba(15,23,42,0.08)}
+.cvAct{height:26px;padding:0 10px;border-radius:7px;font-size:11.5px;font-weight:600;color:var(--ink-2);background:var(--bg-input);display:inline-flex;align-items:center;gap:4px;transition:background .12s,color .12s}
 .cvAct:hover{background:var(--accent-soft);color:var(--accent)}
 .cvAct.primary{background:var(--accent);color:#fff}
 .cvAct.primary:hover{background:var(--accent-hover)}
-.cvBody{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;background:#fff}
-html[data-theme="dark"] .cvBody{background:#0b1118}
+
+.cvBody{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;background:var(--bg-app);overflow:hidden}
+/* Preview area with Desktop / Mobile frame */
+.cvPreviewStage{flex:1;min-height:0;width:100%;height:100%;display:flex;align-items:stretch;justify-content:center;background:#e9eef5;overflow:auto;padding:0;transition:padding .18s}
+html[data-theme="dark"] .cvPreviewStage{background:#0a1017}
+.cvPreviewStage.mobile{padding:18px 12px;align-items:flex-start}
+.cvFrameWrap{width:100%;height:100%;background:#fff;display:flex;flex-direction:column;overflow:hidden;transition:width .2s,border-radius .2s,box-shadow .2s}
+.cvPreviewStage.mobile .cvFrameWrap{width:390px;max-width:100%;height:740px;max-height:calc(100% - 8px);border-radius:28px;border:8px solid #1e293b;box-shadow:0 20px 50px rgba(0,0,0,0.28)}
 .cvFrame{flex:1;width:100%;height:100%;border:0;background:#fff;display:block}
-.cvEditor{display:none;flex:1;width:100%;height:100%;border:0;outline:none;resize:none;padding:14px 16px;background:var(--code-bg);color:var(--code-ink);font:13px/1.6 var(--font-mono);tab-size:2}
-.cvConsole{display:none;flex:1;width:100%;height:100%;overflow-y:auto;padding:12px;background:#0d1117;color:#e2e8f0;font:12.5px/1.55 var(--font-mono);flex-direction:column;gap:6px}
-.cvPaneMode-preview .cvFrame{display:block}.cvPaneMode-preview .cvEditor,.cvPaneMode-preview .cvConsole{display:none}
-.cvPaneMode-code .cvEditor{display:block}.cvPaneMode-code .cvFrame,.cvPaneMode-code .cvConsole{display:none}
-.cvPaneMode-console .cvConsole{display:flex}.cvPaneMode-console .cvFrame,.cvPaneMode-console .cvEditor{display:none}
-.logLine{padding:6px 10px;border-radius:7px;background:rgba(255,255,255,0.05);white-space:pre-wrap;word-break:break-word;border-left:3px solid #64748b}
+.cvDocPaper{display:none;flex:1;width:100%;height:100%;overflow-y:auto;padding:28px clamp(20px,5vw,54px);background:var(--bg-side);color:var(--ink)}
+.cvDocPaper .rich{max-width:740px;margin:0 auto;font-size:15px;line-height:1.7}
+
+/* Line-numbered syntax-highlighted code editor */
+.cvEditorWrap{display:none;flex:1;min-height:0;position:relative;background:#0d1117;overflow:hidden}
+.ceGutter{position:absolute;top:0;left:0;bottom:0;width:48px;padding:14px 10px 14px 4px;text-align:right;background:#0d1117;border-right:1px solid rgba(255,255,255,0.08);color:#475569;font:13px/1.6 var(--font-mono);overflow:hidden;user-select:none;white-space:pre}
+.ceStage{position:absolute;top:0;left:48px;right:0;bottom:0;overflow:hidden}
+.ceHighlight,.ceInput{position:absolute;inset:0;margin:0;padding:14px 16px;font:13px/1.6 var(--font-mono);tab-size:2;white-space:pre;overflow:auto;letter-spacing:0;word-spacing:0;border:0;outline:none}
+.ceHighlight{color:#e2e8f0;pointer-events:none;background:transparent}
+.ceInput{background:transparent;color:transparent;caret-color:#fff;resize:none;-webkit-text-fill-color:transparent}
+.ceInput::selection{background:rgba(56,189,248,0.32)}
+
+/* Collapsible bottom Console Drawer */
+.cvConsoleDrawer{display:none;height:165px;border-top:1px solid #1e293b;background:#0b111a;color:#e2e8f0;flex-direction:column;flex-shrink:0}
+.cvConsoleDrawer.show{display:flex}
+.cvConHead{height:30px;padding:0 10px;border-bottom:1px solid rgba(255,255,255,0.07);display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;color:#94a3b8}
+.cvConHead .spacer{flex:1}
+.cvConHead button{font-size:11px;color:#94a3b8;padding:2px 7px;border-radius:5px}
+.cvConHead button:hover{background:rgba(255,255,255,0.09);color:#fff}
+.cvConsole{flex:1;overflow-y:auto;padding:8px 10px;font:12px/1.55 var(--font-mono);display:flex;flex-direction:column;gap:4px}
+.logLine{padding:5px 8px;border-radius:6px;background:rgba(255,255,255,0.05);white-space:pre-wrap;word-break:break-word;border-left:3px solid #64748b}
 .logLine.error{background:rgba(239,68,68,0.16);border-left-color:#ef4444;color:#fecaca}
 .logLine.warn{background:rgba(245,158,11,0.14);border-left-color:#f59e0b;color:#fde68a}
-.logEmpty{color:#64748b;font-style:italic;padding:10px}
+.logEmpty{color:#64748b;font-style:italic;padding:4px}
+
+/* Bottom Quick AI Actions Strip inside Canvas */
+.cvQuickBar{display:flex;align-items:center;gap:6px;padding:7px 12px;border-top:1px solid var(--border);background:var(--bg-side);overflow-x:auto;flex-shrink:0}
+.cvQuickLabel{font-size:11px;font-weight:700;color:var(--ink-3);white-space:nowrap;margin-right:2px}
+.cvChip{height:28px;padding:0 11px;border-radius:999px;background:var(--bg-input);border:1px solid var(--border);color:var(--ink);font-size:12px;font-weight:500;white-space:nowrap;transition:background .12s,border-color .12s,color .12s}
+.cvChip:hover{background:var(--accent-soft);border-color:rgba(var(--accent-rgb),0.45);color:var(--accent)}
+
+/* Mode switches */
+.cvPaneMode-preview .cvPreviewStage{display:flex}
+.cvPaneMode-preview .cvEditorWrap{display:none}
+.cvPaneMode-code .cvPreviewStage{display:none}
+.cvPaneMode-code .cvEditorWrap{display:block}
+.cvIsDoc .cvFrameWrap{display:none}
+.cvIsDoc .cvDocPaper{display:block}
+
+/* Compact Gemini-style Artifact Card inside chat bubble */
+.canvasCard{display:flex;align-items:center;gap:12px;margin:8px 0;padding:11px 13px;border-radius:14px;background:var(--bg-side);border:1px solid var(--border);box-shadow:0 2px 8px rgba(15,23,42,0.05);cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s;text-align:left}
+.canvasCard:hover{border-color:rgba(var(--accent-rgb),0.55);background:var(--accent-soft)}
+.canvasCard.active{border-color:var(--accent);box-shadow:0 0 0 2px rgba(var(--accent-rgb),0.18)}
+.ccIcon{width:38px;height:38px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ccMeta{flex:1;min-width:0}
+.ccMeta b{display:block;font-size:13.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ccMeta small{display:block;font-size:11.5px;color:var(--ink-2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ccOpen{height:30px;padding:0 12px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:600;white-space:nowrap;flex-shrink:0}
+.canvasCard.active .ccOpen{background:var(--ink);color:#fff}
 .codehead .chBtns{display:inline-flex;align-items:center;gap:5px}
 .codehead button.runBtn{background:rgba(51,144,236,0.28);color:#bae6fd}
 .codehead button.runBtn:hover{background:rgba(51,144,236,0.48);color:#fff}
 
-/* Hide side pane nicely on narrow screens when Canvas open */
-@media(max-width:1180px){
-  .side{width:270px}
-  .canvasPane{width:44vw;min-width:320px}
-}
 @media(max-width:1024px){
-  .canvasPane{position:fixed;inset:0;width:100%;min-width:0;border-left:0;z-index:110}
+  body.canvasOpen .canvasResizer{display:none}
+  .canvasPane{position:fixed;inset:0;width:100%!important;max-width:100%!important;min-width:0;border-left:0;z-index:115}
+  .cvTitleInput{max-width:150px}
 }
 
 /* Responsive mobile */
@@ -892,7 +964,7 @@ html[data-theme="dark"] .cvBody{background:#0b1118}
       </div>
       <div id="chatView">
         <header class="head">
-          <button type="button" class="iconBtn backBtn" id="backBtn" aria-label="Quay lại">
+          <button type="button" class="iconBtn cvSideToggle" id="cvSideToggle" title="Mở danh sách chat" aria-label="Danh sách chat"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></button><button type="button" class="iconBtn backBtn" id="backBtn" aria-label="Quay lại">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
           </button>
           <div class="avatar sm" id="peerAvatar">?</div>
@@ -1002,31 +1074,101 @@ html[data-theme="dark"] .cvBody{background:#0b1118}
       </div>
     </section>
 
-    <aside class="canvasPane" id="canvasPane" aria-label="Canvas xem trước code">
+    <div class="canvasResizer" id="canvasResizer" title="Kéo để chỉnh kích thước Canvas"></div>
+
+    <aside class="canvasPane" id="canvasPane" aria-label="Gemini Canvas Workspace">
       <div class="cvHead">
-        <div class="cvTitle">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent)"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
-          <span id="cvTitleText">Canvas</span>
-          <span class="cvBadge" id="cvLangBadge">HTML</span>
+        <div class="cvDocMeta">
+          <div class="cvDocIcon" id="cvDocIcon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          </div>
+          <input class="cvTitleInput" id="cvTitleInput" value="Canvas" aria-label="Tên file Canvas" title="Bấm để đổi tên">
+          <select class="cvVerSel" id="cvVerSel" title="Phiên bản"><option value="0">v1</option></select>
+          <div class="cvHistBtns">
+            <button type="button" class="cvIconBtn" id="cvUndoBtn" title="Hoàn tác (Undo)" disabled>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+            </button>
+            <button type="button" class="cvIconBtn" id="cvRedoBtn" title="Làm lại (Redo)" disabled>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+            </button>
+          </div>
         </div>
+
         <div class="cvTabs" role="tablist">
-          <button type="button" class="cvTab on" data-cvtab="preview">Xem trước</button>
           <button type="button" class="cvTab" data-cvtab="code">Code</button>
-          <button type="button" class="cvTab" data-cvtab="console">Console <span class="cvErrDot" id="cvErrDot">0</span></button>
+          <button type="button" class="cvTab on" data-cvtab="preview">Preview</button>
+        </div>
+
+        <div class="cvActionsRow">
+          <button type="button" class="cvIconBtn" id="cvConsoleBtn" title="Bật/tắt Console">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            <span class="cvErrDot" id="cvErrDot">0</span>
+          </button>
+          <button type="button" class="cvIconBtn" id="cvCopyBtn" title="Sao chép code">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+          <button type="button" class="cvIconBtn" id="cvDownloadBtn" title="Tải file">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
+          <button type="button" class="cvIconBtn" id="cvNewTabBtn" title="Mở trong tab mới">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+          </button>
+          <button type="button" class="cvIconBtn" id="cvFullBtn" title="Toàn màn hình">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
+          <button type="button" class="cvIconBtn" id="cvCloseBtn" title="Đóng Canvas">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
         </div>
       </div>
-      <div class="cvToolbar">
-        <button type="button" class="cvAct primary" id="cvRunBtn" title="Chạy lại preview">↻ Chạy lại</button>
-        <button type="button" class="cvAct" id="cvCopyBtn">Copy</button>
-        <button type="button" class="cvAct" id="cvDownloadBtn">Tải file</button>
-        <span style="flex:1"></span>
-        <button type="button" class="cvAct" id="cvFullBtn" title="Phóng to / Thu nhỏ">⛶</button>
-        <button type="button" class="cvAct" id="cvCloseBtn" title="Đóng Canvas">✕</button>
+
+      <div class="cvSubBar">
+        <span class="cvBadge" id="cvLangBadge">HTML</span>
+        <span id="cvLineInfo">0 dòng</span>
+        <label class="cvToggle" title="Tự cập nhật Preview khi bạn sửa code">
+          <input type="checkbox" id="cvAutoRun" checked> Tự chạy
+        </label>
+        <span class="spacer"></span>
+        <div class="cvVpBtns" id="cvVpBtns" title="Kích thước xem trước">
+          <button type="button" class="cvVpBtn on" data-vp="desktop">Desktop</button>
+          <button type="button" class="cvVpBtn" data-vp="mobile">Mobile</button>
+        </div>
+        <button type="button" class="cvAct primary" id="cvRunBtn" title="Chạy lại preview">↻ Chạy</button>
       </div>
+
       <div class="cvBody cvPaneMode-preview" id="cvBody">
-        <iframe class="cvFrame" id="cvFrame" sandbox="allow-scripts" title="Live Code Preview"></iframe>
-        <textarea class="cvEditor" id="cvEditor" spellcheck="false" aria-label="Sửa code trực tiếp"></textarea>
-        <div class="cvConsole" id="cvConsole"><div class="logEmpty">Chưa có log hoặc lỗi nào.</div></div>
+        <div class="cvPreviewStage" id="cvPreviewStage">
+          <div class="cvFrameWrap">
+            <iframe class="cvFrame" id="cvFrame" sandbox="allow-scripts" title="Live Code Preview"></iframe>
+          </div>
+          <div class="cvDocPaper" id="cvDocPaper"><div class="rich" id="cvDocRich"></div></div>
+        </div>
+
+        <div class="cvEditorWrap">
+          <div class="ceGutter" id="ceGutter">1</div>
+          <div class="ceStage">
+            <pre class="ceHighlight" id="ceHighlight" aria-hidden="true"><code id="ceCode"></code></pre>
+            <textarea class="ceInput" id="cvEditor" spellcheck="false" wrap="off" aria-label="Trình sửa code có số dòng"></textarea>
+          </div>
+        </div>
+
+        <div class="cvConsoleDrawer" id="cvConsoleDrawer">
+          <div class="cvConHead">
+            <span>CONSOLE</span>
+            <span class="spacer"></span>
+            <button type="button" id="cvConClear">Xoá log</button>
+            <button type="button" id="cvConClose">Ẩn</button>
+          </div>
+          <div class="cvConsole" id="cvConsole"><div class="logEmpty">Chưa có log hoặc lỗi nào.</div></div>
+        </div>
+      </div>
+
+      <div class="cvQuickBar" id="cvQuickBar">
+        <span class="cvQuickLabel">Sửa nhanh với AI:</span>
+        <button type="button" class="cvChip" data-cvai="Thêm chế độ Dark Mode đẹp và hài hòa cho code này">Dark Mode</button>
+        <button type="button" class="cvChip" data-cvai="Tối ưu responsive thật đẹp trên màn hình điện thoại mobile">Tối ưu Mobile</button>
+        <button type="button" class="cvChip" data-cvai="Thêm hiệu ứng chuyển động mượt và polish giao diện hơn">Thêm hiệu ứng</button>
+        <button type="button" class="cvChip" data-cvai="FIX_ERRORS">Sửa lỗi Console</button>
       </div>
     </aside>
   </div>
@@ -1050,7 +1192,7 @@ html[data-theme="dark"] .cvBody{background:#0b1118}
 </div>
 
 <script>
-var mode="login",me=null,peer=null,lastId=0,pollTimer=null,usersCache=[],readUpTo=0,sendQueue=Promise.resolve(),lastSubmitText="",lastSubmitAt=0,authBusy=false,pendingImages=[],pendingFiles=[],previewCopyText="",ws=null,wsOpen=false,wsRetry=0,wsTimer=null,usersLoadTimer=null,chatCache={},firstId=0,hasMore=false,loadingOlder=false,replyTo=null,typingTimer=0,lastTypingSent=0,aiWaitTimer=null,aiTickTimer=null,aiWaitStart=0,activeThreadId="default",aiThreads=[],cvLang="html",cvTitle="Canvas",cvErrCount=0,pinned={};
+var mode="login",me=null,peer=null,lastId=0,pollTimer=null,usersCache=[],readUpTo=0,sendQueue=Promise.resolve(),lastSubmitText="",lastSubmitAt=0,authBusy=false,pendingImages=[],pendingFiles=[],previewCopyText="",ws=null,wsOpen=false,wsRetry=0,wsTimer=null,usersLoadTimer=null,chatCache={},firstId=0,hasMore=false,loadingOlder=false,replyTo=null,typingTimer=0,lastTypingSent=0,aiWaitTimer=null,aiTickTimer=null,aiWaitStart=0,activeThreadId="default",aiThreads=[],cvLang="html",cvTitle="Canvas",cvErrCount=0,cvVersions=[],cvVerIdx=-1,cvLogs=[],cvAutoTimer=null,cvActiveKey="",pinned={};
 var SVG_SEND='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>';
 var SVG_TRASH='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
 try{pinned=JSON.parse(localStorage.getItem("lc_pinned")||"{}")}catch(e){}
@@ -1270,14 +1412,30 @@ function renderUsers(){
 $("search").addEventListener("input",renderUsers);
 $("searchClear").onclick=function(){$("search").value="";renderUsers();$("search").focus()};
 
-/* Gemini-style Canvas split pane */
+/* Gemini Canvas Workspace Engine */
 function langExt(lang){
   lang=(lang||"txt").toLowerCase();
-  return {canvas:"html",html:"html",htm:"html",svg:"svg",js:"js",javascript:"js",ts:"ts",typescript:"ts",py:"py",python:"py",css:"css",json:"json",sql:"sql",md:"md",markdown:"md",sh:"sh",bash:"sh",java:"java",cpp:"cpp",c:"c",php:"php",go:"go",rs:"rs"}[lang]||"txt";
+  return {canvas:"html",html:"html",htm:"html",svg:"svg",js:"js",javascript:"js",ts:"ts",typescript:"ts",py:"py",python:"py",css:"css",json:"json",sql:"sql",md:"md",markdown:"md",doc:"md",sh:"sh",bash:"sh",java:"java",cpp:"cpp",c:"c",php:"php",go:"go",rs:"rs"}[lang]||"txt";
 }
 function isPreviewableLang(lang){
   lang=(lang||"").toLowerCase();
-  return ["canvas","html","htm","svg","js","javascript","css"].indexOf(lang)>=0;
+  return ["canvas","html","htm","svg","js","javascript","css","md","markdown","doc"].indexOf(lang)>=0;
+}
+function isDocLang(lang){
+  lang=(lang||"").toLowerCase();
+  return ["md","markdown","doc"].indexOf(lang)>=0;
+}
+function detectArtifactTitle(code,lang){
+  code=String(code||"");
+  var tm=code.match(/<title[^>]*>([^<]{2,60})<\\/title>/i);
+  if(tm)return tm[1].trim();
+  var hm=code.match(/<h1[^>]*>([^<]{2,60})<\\/h1>/i);
+  if(hm)return hm[1].trim();
+  var mdh=code.match(/^#\\s+(.{2,60})$/m);
+  if(mdh)return mdh[1].trim();
+  var cm=code.match(/^(?:\\/\\/|#|<!--)\\s*(.{3,50})/m);
+  if(cm)return cm[1].replace(/-->/g,"").trim();
+  return (isDocLang(lang)?"Tài liệu mới":(lang==="canvas"||lang==="html"?"Ứng dụng Canvas":"File code"))+"."+langExt(lang);
 }
 function buildPreviewDoc(code,lang){
   lang=(lang||"html").toLowerCase();
@@ -1286,47 +1444,180 @@ function buildPreviewDoc(code,lang){
     return '<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8fafc;background-image:linear-gradient(45deg,#e2e8f0 25%,transparent 25%),linear-gradient(-45deg,#e2e8f0 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e2e8f0 75%),linear-gradient(-45deg,transparent 75%,#e2e8f0 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0}svg{max-width:92vw;max-height:92vh}</style>'+bridge+'</head><body>'+code+'</body></html>';
   }
   if(lang==="js"||lang==="javascript"){
-    return '<!doctype html><html><head><meta charset="utf-8"><style>body{font:13.5px/1.6 ui-monospace,Menlo,Consolas,monospace;padding:16px;margin:0;background:#0f172a;color:#e2e8f0}h4{margin:0 0 10px;color:#38bdf8;font-family:system-ui,sans-serif}.l{padding:5px 8px;margin-bottom:5px;border-radius:6px;background:rgba(255,255,255,.06);white-space:pre-wrap}.e{background:rgba(239,68,68,.2);color:#fecaca}</style>'+bridge+'</head><body><h4>Kết quả chạy JavaScript</h4><div id="out"></div><script>(function(){var out=document.getElementById("out");function p(t,err){var d=document.createElement("div");d.className="l"+(err?" e":"");d.textContent=t;out.appendChild(d)}var _l=console.log;console.log=function(){p(Array.prototype.map.call(arguments,function(x){try{return typeof x==="object"?JSON.stringify(x,null,2):String(x)}catch(e){return String(x)}}).join(" "));_l.apply(console,arguments)};try{'+code.replace(new RegExp("</scr"+"ipt>","gi"),"<\\/scr"+"ipt>")+'\\n}catch(err){p(err.stack||err.message,true);console.error(err)}})();<\\/scr'+'ipt></body></html>';
+    return '<!doctype html><html><head><meta charset="utf-8"><style>body{font:13.5px/1.6 ui-monospace,Menlo,Consolas,monospace;padding:16px;margin:0;background:#0f172a;color:#e2e8f0}h4{margin:0 0 10px;color:#38bdf8;font-family:system-ui,sans-serif}.l{padding:6px 10px;margin-bottom:5px;border-radius:7px;background:rgba(255,255,255,.06);white-space:pre-wrap}.e{background:rgba(239,68,68,.2);color:#fecaca}</style>'+bridge+'</head><body><h4>Kết quả chạy JavaScript</h4><div id="out"></div><script>(function(){var out=document.getElementById("out");function p(t,err){var d=document.createElement("div");d.className="l"+(err?" e":"");d.textContent=t;out.appendChild(d)}var _l=console.log;console.log=function(){p(Array.prototype.map.call(arguments,function(x){try{return typeof x==="object"?JSON.stringify(x,null,2):String(x)}catch(e){return String(x)}}).join(" "));_l.apply(console,arguments)};try{'+code.replace(new RegExp("</scr"+"ipt>","gi"),"<\\\\/scr"+"ipt>")+'\\n}catch(err){p(err.stack||err.message,true);console.error(err)}})();<\\/scr'+'ipt></body></html>';
   }
   if(lang==="css"){
     return '<!doctype html><html><head><meta charset="utf-8"><style>'+code+'</style>'+bridge+'</head><body><div class="demo card box"><h2>CSS Preview</h2><p>Đây là văn bản mẫu để xem CSS.</p><button class="btn">Nút bấm mẫu</button></div></body></html>';
   }
-  if(/<head[s>]/i.test(code))return code.replace(/(<head[^>]*>)/i,"$1"+bridge);
-  if(/<html[s>]/i.test(code))return code.replace(/(<html[^>]*>)/i,"$1<head>"+bridge+"</head>");
+  if(/<head[\\s>]/i.test(code))return code.replace(/(<head[^>]*>)/i,"$1"+bridge);
+  if(/<html[\\s>]/i.test(code))return code.replace(/(<html[^>]*>)/i,"$1<head>"+bridge+"</head>");
   return '<!doctype html><html><head><meta charset="utf-8">'+bridge+'</head><body>'+code+'</body></html>';
+}
+function syncCodeHighlight(){
+  var ed=$("cvEditor"),co=$("ceCode"),gu=$("ceGutter");
+  if(!ed||!co||!gu)return;
+  var val=ed.value||"";
+  co.innerHTML=highlightCode(val)+(val.endsWith("\\n")?" ":"");
+  var cnt=val.split("\\n").length;
+  var nums="";for(var i=1;i<=cnt;i++)nums+=i+"\\n";
+  gu.textContent=nums;
+  $("cvLineInfo").textContent=cnt+" dòng";
+}
+function syncCodeScroll(){
+  var ed=$("cvEditor"),hl=$("ceHighlight"),gu=$("ceGutter");
+  hl.scrollTop=ed.scrollTop;hl.scrollLeft=ed.scrollLeft;gu.scrollTop=ed.scrollTop;
 }
 function setCanvasTab(tab){
   Array.prototype.forEach.call(document.querySelectorAll(".cvTab"),function(b){b.classList.toggle("on",b.dataset.cvtab===tab)});
-  $("cvBody").className="cvBody cvPaneMode-"+tab;
+  var body=$("cvBody");
+  body.classList.remove("cvPaneMode-preview","cvPaneMode-code");
+  body.classList.add("cvPaneMode-"+tab);
+  $("cvVpBtns").style.display=(tab==="preview"&&!isDocLang(cvLang))?"inline-flex":"none";
+  if(tab==="code")syncCodeHighlight();
 }
 function clearCvConsole(){
-  cvErrCount=0;$("cvErrDot").textContent="0";$("cvErrDot").classList.remove("show");
+  cvErrCount=0;cvLogs=[];
+  $("cvErrDot").textContent="0";$("cvErrDot").classList.remove("show");
   $("cvConsole").innerHTML='<div class="logEmpty">Chưa có log hoặc lỗi nào.</div>';
 }
-function runCanvasPreview(){
+function pushVersion(code,label){
+  if(cvVerIdx>=0&&cvVersions[cvVerIdx]&&cvVersions[cvVerIdx].code===code)return;
+  cvVersions=cvVersions.slice(0,cvVerIdx+1);
+  cvVersions.push({code:code,label:label||("v"+(cvVersions.length+1)),at:Date.now()});
+  if(cvVersions.length>30)cvVersions.shift();
+  cvVerIdx=cvVersions.length-1;
+  renderVersionControls();
+}
+function renderVersionControls(){
+  var sel=$("cvVerSel");if(!sel)return;
+  sel.innerHTML=cvVersions.map(function(v,i){return '<option value="'+i+'"'+(i===cvVerIdx?" selected":"")+'>v'+(i+1)+'</option>'}).join("");
+  $("cvUndoBtn").disabled=cvVerIdx<=0;
+  $("cvRedoBtn").disabled=cvVerIdx>=cvVersions.length-1;
+}
+function restoreVersion(idx){
+  if(idx<0||idx>=cvVersions.length)return;
+  cvVerIdx=idx;
+  $("cvEditor").value=cvVersions[idx].code;
+  syncCodeHighlight();
+  renderVersionControls();
+  runCanvasPreview(false);
+}
+function runCanvasPreview(saveVer){
   clearCvConsole();
   var code=$("cvEditor").value;
-  $("cvFrame").srcdoc=buildPreviewDoc(code,cvLang);
+  if(saveVer)pushVersion(code);
+  if(isDocLang(cvLang)){
+    $("cvBody").classList.add("cvIsDoc");
+    $("cvDocRich").innerHTML=renderRich(code);
+    $("cvFrame").srcdoc="";
+  }else{
+    $("cvBody").classList.remove("cvIsDoc");
+    $("cvFrame").srcdoc=buildPreviewDoc(code,cvLang);
+  }
 }
-function openCanvasPane(code,lang,title,autoTab){
+function markActiveArtifact(){
+  Array.prototype.forEach.call(document.querySelectorAll(".canvasCard"),function(card){
+    var match=cvActiveKey&&card.dataset.cvkey===cvActiveKey;
+    card.classList.toggle("active",!!match);
+    var lbl=card.querySelector(".ccOpen");if(lbl)lbl.textContent=match?"Đang mở":"Mở Canvas";
+  });
+}
+function openCanvasPane(code,lang,title,autoTab,artifactKey){
   cvLang=(lang||"html").toLowerCase();
-  cvTitle=title||(cvLang==="canvas"||cvLang==="html"?"Canvas · Preview":("Code · "+cvLang.toUpperCase()));
-  $("cvTitleText").textContent=cvTitle;
+  cvTitle=title||detectArtifactTitle(code,cvLang);
+  $("cvTitleInput").value=cvTitle;
   $("cvLangBadge").textContent=cvLang.toUpperCase();
+  cvActiveKey=artifactKey||encodeURIComponent(String(code||"").slice(0,60));
   $("cvEditor").value=code||"";
+  syncCodeHighlight();
+  cvVersions=[];cvVerIdx=-1;pushVersion(code||"","v1");
+  document.body.classList.add("canvasOpen");
   $("canvasPane").classList.add("show");
   if(isPreviewableLang(cvLang)){
     $("cvRunBtn").style.display="inline-flex";
-    runCanvasPreview();
+    runCanvasPreview(false);
     setCanvasTab(autoTab||"preview");
   }else{
     $("cvRunBtn").style.display="none";
+    $("cvBody").classList.remove("cvIsDoc");
     $("cvFrame").srcdoc="";
     setCanvasTab("code");
   }
+  markActiveArtifact();
 }
+function closeCanvasPane(){
+  document.body.classList.remove("canvasOpen");
+  $("canvasPane").classList.remove("show","full");
+  $("cvFrame").srcdoc="";
+  cvActiveKey="";markActiveArtifact();
+}
+/* Draggable split divider */
+(function(){
+  var res=$("canvasResizer"),pane=$("canvasPane"),dragging=false;
+  res.addEventListener("mousedown",function(e){dragging=true;res.classList.add("dragging");document.body.classList.add("resizing");e.preventDefault()});
+  window.addEventListener("mousemove",function(e){
+    if(!dragging)return;
+    var pct=((window.innerWidth-e.clientX)/window.innerWidth)*100;
+    pct=Math.max(32,Math.min(76,pct));
+    pane.style.width=pct+"%";
+  });
+  window.addEventListener("mouseup",function(){if(dragging){dragging=false;res.classList.remove("dragging");document.body.classList.remove("resizing")}});
+})();
+$("cvSideToggle").onclick=function(){
+  var side=document.querySelector(".side");
+  side.style.display=side.style.display==="flex"?"":"flex";
+};
+$("cvEditor").addEventListener("scroll",syncCodeScroll);
+$("cvEditor").addEventListener("input",function(){
+  syncCodeHighlight();
+  if($("cvAutoRun").checked&&isPreviewableLang(cvLang)){
+    clearTimeout(cvAutoTimer);
+    cvAutoTimer=setTimeout(function(){runCanvasPreview(false)},600);
+  }
+});
+$("cvEditor").addEventListener("keydown",function(e){
+  if(e.key==="Tab"){
+    e.preventDefault();var el=this,s=el.selectionStart,en=el.selectionEnd;
+    el.value=el.value.slice(0,s)+"  "+el.value.slice(en);
+    el.selectionStart=el.selectionEnd=s+2;syncCodeHighlight();
+  }
+});
+$("cvTitleInput").addEventListener("change",function(){cvTitle=this.value.trim()||"Canvas"});
+$("cvVerSel").addEventListener("change",function(){restoreVersion(Number(this.value))});
+$("cvUndoBtn").onclick=function(){restoreVersion(cvVerIdx-1)};
+$("cvRedoBtn").onclick=function(){restoreVersion(cvVerIdx+1)};
+Array.prototype.forEach.call(document.querySelectorAll(".cvVpBtn"),function(btn){
+  btn.onclick=function(){
+    Array.prototype.forEach.call(document.querySelectorAll(".cvVpBtn"),function(x){x.classList.toggle("on",x===btn)});
+    $("cvPreviewStage").classList.toggle("mobile",btn.dataset.vp==="mobile");
+  };
+});
+$("cvConsoleBtn").onclick=function(){
+  var dr=$("cvConsoleDrawer");dr.classList.toggle("show");this.classList.toggle("on",dr.classList.contains("show"));
+};
+$("cvConClose").onclick=function(){$("cvConsoleDrawer").classList.remove("show");$("cvConsoleBtn").classList.remove("on")};
+$("cvConClear").onclick=clearCvConsole;
+$("cvNewTabBtn").onclick=function(){
+  var blob=new Blob([isDocLang(cvLang)?('<!doctype html><meta charset="utf-8"><style>body{font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.7}</style>'+renderRich($("cvEditor").value)):buildPreviewDoc($("cvEditor").value,cvLang)],{type:"text/html;charset=utf-8"});
+  var u=URL.createObjectURL(blob);window.open(u,"_blank","noopener");setTimeout(function(){URL.revokeObjectURL(u)},30000);
+};
+Array.prototype.forEach.call(document.querySelectorAll("[data-cvai]"),function(btn){
+  btn.onclick=function(){
+    if(!peer){toast("Mở chat với @laiber trước nhé");return}
+    var act=btn.dataset.cvai;
+    if(act==="FIX_ERRORS"){
+      var errs=cvLogs.filter(function(l){return l.level==="error"}).map(function(l){return l.text}).join("\\n");
+      if(!errs){toast("Hiện không có lỗi nào trong Console!");return}
+      act="Sửa giúp mình các lỗi Console sau trong code hiện tại:\\n"+errs;
+    }
+    var snippet=$("cvEditor").value.slice(0,8000);
+    $("text").value=act+"\\n\\n\`\`\`"+cvLang+"\\n"+snippet+"\\n\`\`\`";
+    syncComposer();$("composer").requestSubmit();
+  };
+});
 window.addEventListener("message",function(e){
   if(!e.data||e.data.type!=="lc_console")return;
+  cvLogs.push({level:e.data.level||"log",text:String(e.data.text||"")});
   var box=$("cvConsole"),empty=box.querySelector(".logEmpty");if(empty)empty.remove();
   var d=document.createElement("div");
   d.className="logLine "+(e.data.level==="error"?"error":e.data.level==="warn"?"warn":"");
@@ -1335,16 +1626,18 @@ window.addEventListener("message",function(e){
   if(e.data.level==="error"){cvErrCount++;$("cvErrDot").textContent=cvErrCount;$("cvErrDot").classList.add("show")}
 });
 Array.prototype.forEach.call(document.querySelectorAll(".cvTab"),function(b){b.onclick=function(){setCanvasTab(b.dataset.cvtab)}});
-$("cvRunBtn").onclick=function(){runCanvasPreview();if($("cvBody").classList.contains("cvPaneMode-code"))setCanvasTab("preview")};
-$("cvCopyBtn").onclick=function(){copyText($("cvEditor").value,this)};
+$("cvRunBtn").onclick=function(){runCanvasPreview(true);if($("cvBody").classList.contains("cvPaneMode-code"))setCanvasTab("preview")};
+$("cvCopyBtn").onclick=function(){copyText($("cvEditor").value,null);toast("Đã copy code")};
 $("cvDownloadBtn").onclick=function(){
   var a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([$("cvEditor").value],{type:"text/plain;charset=utf-8"}));
-  a.download="laiber-"+cvLang+"."+langExt(cvLang);a.click();
+  var fn=cvTitle.replace(/[^a-zA-Z0-9._-]+/g,"-").replace(/^-|-$/g,"")||("laiber-"+cvLang);
+  if(fn.indexOf(".")<0)fn+="."+langExt(cvLang);
+  a.download=fn;a.click();
   setTimeout(function(){URL.revokeObjectURL(a.href)},1000);
 };
 $("cvFullBtn").onclick=function(){$("canvasPane").classList.toggle("full")};
-$("cvCloseBtn").onclick=function(){$("canvasPane").classList.remove("show","full");$("cvFrame").srcdoc=""};
+$("cvCloseBtn").onclick=closeCanvasPane;
 
 /* AI Threads (New Chat & History) */
 function cacheKey(){return peer?(peer.id+(peer.username==="laiber"?":"+activeThreadId:"")):""}
@@ -1435,7 +1728,7 @@ function openChat(u){
   peer=u;lastId=0;firstId=0;hasMore=false;readUpTo=0;replyTo=null;
   var isAi=u.username==="laiber";
   if(isAi){try{activeThreadId=localStorage.getItem("lc_ai_thread")||"default"}catch(e){activeThreadId="default"}}
-  else{activeThreadId="default";$("canvasPane").classList.remove("show","full")}
+  else{activeThreadId="default";closeCanvasPane()}
   $("aiTools").classList.toggle("show",isAi);
   $("threadDrawer").classList.remove("show");
   $("replyBar").classList.remove("show");$("toolsPopover").classList.remove("show");
@@ -1667,7 +1960,12 @@ function renderRich(text){
     parts.push(renderMdBlocks(text.slice(last,m.index)));
     var lang=(m[1]||"text").toLowerCase(),code=m[2].replace(/\\n$/,"");
     if(lang==="canvas"||lang==="html"||lang==="htm"){
-      parts.push('<div class="canvasCard"><div class="canvasCardHead"><span>Canvas · Live Preview</span></div><small>Mở khung chia đôi kiểu Gemini: xem trước trực tiếp, sửa code, xem Console lỗi hoặc tải về.</small><div class="canvasActions"><button type="button" class="canvasBtn primary" data-canvas="'+encodeURIComponent(code)+'" data-lang="'+esc(lang)+'">▶ Mở Canvas</button><button type="button" class="canvasBtn" data-canvas-code="'+encodeURIComponent(code)+'" data-lang="'+esc(lang)+'">Sửa code</button><button type="button" class="canvasBtn" data-copy="'+encodeURIComponent(code)+'">Copy</button><button type="button" class="canvasBtn" data-download-canvas="'+encodeURIComponent(code)+'">Tải HTML</button></div></div>');
+      var artTitle=detectArtifactTitle(code,lang),artLines=code.split("\\n").length,artKey=encodeURIComponent(String(code||"").slice(0,60));
+      parts.push('<div class="canvasCard" data-canvas="'+encodeURIComponent(code)+'" data-lang="'+esc(lang)+'" data-title="'+esc(artTitle)+'" data-cvkey="'+esc(artKey)+'">'
+        +'<div class="ccIcon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg></div>'
+        +'<div class="ccMeta"><b>'+esc(artTitle)+'</b><small>'+esc(lang.toUpperCase())+' · '+artLines+' dòng · Xem trước trực tiếp</small></div>'
+        +'<button type="button" class="ccOpen">Mở Canvas</button>'
+      +'</div>');
     }else{
       var canRun=isPreviewableLang(lang);
       parts.push('<div class="codeblock"><div class="codehead"><span>'+esc(lang)+'</span><div class="chBtns">'
@@ -1699,7 +1997,7 @@ document.addEventListener("click",function(e){
   var ch=e.target.closest("[data-prompt]");
   if(ch&&peer){$("text").value=ch.dataset.prompt;syncComposer();$("composer").requestSubmit();return}
   var c=e.target.closest("[data-copy]");if(c){copyText(decodeURIComponent(c.dataset.copy),c);return}
-  var cv=e.target.closest("[data-canvas]");if(cv){openCanvasPane(decodeURIComponent(cv.dataset.canvas),cv.dataset.lang||"html",null,"preview");return}
+  var cv=e.target.closest("[data-canvas]");if(cv){openCanvasPane(decodeURIComponent(cv.dataset.canvas),cv.dataset.lang||"html",cv.dataset.title||null,"preview",cv.dataset.cvkey||"");return}
   var cvc=e.target.closest("[data-canvas-code]");if(cvc){openCanvasPane(decodeURIComponent(cvc.dataset.canvasCode),cvc.dataset.lang||"text",null,"code");return}
   var dl=e.target.closest("[data-download-canvas]");
   if(dl){var code2=decodeURIComponent(dl.dataset.downloadCanvas),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([code2],{type:"text/html"}));a.download="laiber-canvas.html";a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},1000);return}
@@ -1708,6 +2006,7 @@ document.addEventListener("click",function(e){
   if(act){
     var row=act.closest(".msgRow"),txt=row?row.dataset.text||"":"";
     if(act.dataset.act==="copy")copyText(txt,act);
+    else if(act.dataset.act==="doccanvas"){openCanvasPane(txt,"md",detectArtifactTitle(txt,"md"),"preview");return}
     else if(act.dataset.act==="retry"&&peer){$("text").value=txt;syncComposer();$("composer").requestSubmit()}
     else{replyTo=txt;$("replyText").textContent=txt.replace(/^>\\s*↩[^\\n]*\\n+/,"").slice(0,180);$("replyBar").classList.add("show");$("text").focus()}
     return;
@@ -1815,6 +2114,7 @@ function appendBubble(m,prepend){
   var actions='<div class="msgActions">'
     +'<button type="button" data-act="reply">Trả lời</button>'
     +(rawText?'<button type="button" data-act="copy">Copy</button>':"")
+    +(!mine&&peer&&peer.username==="laiber"&&rawText.length>120?'<button type="button" data-act="doccanvas">Canvas</button>':"")
     +(mine&&peer&&peer.username==="laiber"&&rawText?'<button type="button" data-act="retry">Hỏi lại</button>':"")
     +'</div>';
 
