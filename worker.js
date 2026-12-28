@@ -1162,6 +1162,10 @@ html[data-theme="dark"] .aiSendBtn{background:#e3e3e3;color:#111}
             <span class="cvDots" id="cvDots" aria-hidden="true"><span></span><span></span></span>
             <input class="cvTitleInput" id="cvTitleInput" value="Canvas" aria-label="Tên Canvas" title="Bấm để đổi tên">
           </div>
+          <div class="cvTabs" role="tablist" aria-label="Chế độ xem Canvas">
+            <button type="button" class="cvTab on" data-cvtab="preview">Preview</button>
+            <button type="button" class="cvTab" data-cvtab="code">Code</button>
+          </div>
           <div class="cvActionsRow">
             <button type="button" class="cvIconBtn" id="cvRunBtn" title="Tải lại / Chạy lại">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
@@ -1179,8 +1183,6 @@ html[data-theme="dark"] .aiSendBtn{background:#e3e3e3;color:#111}
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
               </button>
               <div class="cvMenu" id="cvMenu">
-                <button type="button" class="cvTab on" data-cvtab="preview">👁 Xem Preview</button>
-                <button type="button" class="cvTab" data-cvtab="code">&lt;/&gt; Xem / sửa Code</button>
                 <button type="button" id="cvVpToggle">📱 Khung Mobile</button>
                 <button type="button" id="cvConsoleBtn">>_ Console <span class="cvErrDot" id="cvErrDot" style="margin-left:auto">0</span></button>
                 <hr>
@@ -1701,7 +1703,7 @@ window.addEventListener("message",function(e){
   box.appendChild(d);box.scrollTop=box.scrollHeight;
   if(e.data.level==="error"){cvErrCount++;$("cvErrDot").textContent=cvErrCount;$("cvErrDot").classList.add("show")}
 });
-Array.prototype.forEach.call(document.querySelectorAll(".cvTab"),function(b){b.onclick=function(){setCanvasTab(b.dataset.cvtab)}});
+Array.prototype.forEach.call(document.querySelectorAll(".cvTab"),function(b){b.onclick=function(){var t=b.dataset.cvtab;if(t==="preview"&&$("cvEditor").value.trim())runCanvasPreview(false);setCanvasTab(t)}});
 $("cvRunBtn").onclick=function(){runCanvasPreview(true);if($("cvBody").classList.contains("cvPaneMode-code"))setCanvasTab("preview")};
 $("cvCopyBtn").onclick=function(){copyText($("cvEditor").value,null);toast("Đã copy code")};
 $("cvDownloadBtn").onclick=function(){
