@@ -71,7 +71,7 @@ node laiber-staff.mjs revoke
 - Giới hạn: 20 job chờ/khách, 500 job chờ toàn hệ thống, 60 tin/phút/người gửi, staff API 600 req/phút, claim 300/phút. Quá giới hạn trả 429 + `Retry-After`.
 
 ## Trải nghiệm AI như chatbot (2026-12-28)
-- Trước khi trả lời việc nặng, bật trạng thái: `node laiber-staff.mjs typing <username> processing|writing_code|creating_image`, xong gửi tin (khách thấy ba chấm nhảy, tự tắt khi có tin mới) hoặc `typing <username> off`.
+- Ba chấm bay bay phía khách tự bật ngay khi khách gửi tin (server tự phát, không cần staff nhớ gọi), giữ trong lúc xử lý và tự tắt khi rep xong. Việc nặng vẫn nên đổi trạng thái cụ thể: `node laiber-staff.mjs typing <username> writing_code|creating_image`; client `reply/image/file/code/canvas` tự bật typing trước khi gửi, server tự tắt sau rep.
 - Gửi code dạng khung copy/tải: `node laiber-staff.mjs code <username> js app.js ./app.js`
 - Gửi canvas HTML preview/copy/tải: `node laiber-staff.mjs canvas <username> demo.html ./demo.html`
 - API tương đương: `POST /api/staff/typing {to_username,state}`, `POST /api/staff/reply {to_username,type:"code"|"canvas",language,filename,code}`.

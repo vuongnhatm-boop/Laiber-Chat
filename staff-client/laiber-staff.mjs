@@ -117,6 +117,9 @@ async function listenWs() {
 }
 const MIME={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mp3:"audio/mpeg",wav:"audio/wav",ogg:"audio/ogg",pdf:"application/pdf",zip:"application/zip",txt:"text/plain",md:"text/markdown",html:"text/html",htm:"text/html",py:"text/x-python",ts:"text/typescript",tsx:"text/typescript",jsx:"text/javascript",java:"text/x-java-source",c:"text/x-c",cpp:"text/x-c++",cs:"text/x-csharp",php:"application/x-httpd-php",rb:"text/x-ruby",go:"text/x-go",rs:"text/x-rust",sh:"application/x-sh",sql:"application/sql",css:"text/css",js:"text/javascript",json:"application/json",csv:"text/csv",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"};
 async function reply(toUsername, text, filePath, asImage=false) {
+  // Ba chấm bay bay phía khách ngay khi staff bắt đầu rep (server cũng tự bật
+  // khi khách gửi và tự tắt khi rep xong; đây là lớp dự phòng).
+  try { await typing(toUsername, asImage ? "creating_image" : "processing"); } catch {}
   const body = { to_username: toUsername, text: text || "", client_id: clientId() };
   if (filePath) {
     const buf = fs.readFileSync(filePath);
@@ -176,6 +179,7 @@ async function typing(toUsername,state="processing"){
   return api("/api/staff/typing",{method:"POST",token:needToken(),body:{to_username:toUsername,state}});
 }
 async function codeReply(toUsername,type,language,filename,filePath){
+  try { await typing(toUsername, "writing_code"); } catch {}
   const code=fs.readFileSync(filePath,"utf8");
   return api("/api/staff/reply",{method:"POST",token:needToken(),body:{to_username:toUsername,type,language,filename,code,client_id:clientId()}});
 }

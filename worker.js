@@ -94,6 +94,15 @@ async function notifyUser(env,userId,payload){
     await stub.fetch("https://realtime/notify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
   }catch(e){}
 }
+function isSupportUsername(env,username){
+  const u=String(username||"").toLowerCase();
+  return u==="laiber"||u==="laiberstaff1"||u===String(env.STAFF_USERNAME||"").toLowerCase();
+}
+async function notifyTyping(env,fromId,toId,state){
+  // Ba chấm bay bay phía khách: bật ngay khi khách gửi cho AI staff/@laiber,
+  // giữ trong lúc xử lý, tắt khi rep xong (message tới nơi cũng tự tắt ở client).
+  await notifyUser(env,toId,{type:"typing",from_id:fromId,state:state||"processing",at:Date.now()});
+}
 async function notifyMessage(env,msg){
   // Kèm URL media để staff realtime (WS) tải ngay bằng Bearer token của mình;
   // /api/image + /api/file vẫn kiểm người gửi/nhận nên URL không tự mở quyền.
@@ -222,6 +231,7 @@ async function drainBotQueue(env,botId){
   const job=jobs[0];botActive++;
   (async()=>{
    try{
+    await notifyTyping(env,botId,job.customer_id,"processing");
     const reply=job.has_file?"Mình nhận được file "+(job.file_name||"")+" 📎 Hiện mình chưa đọc nội dung file trong chế độ cơ bản, bạn mô tả thêm giúp mình nhé.":
       job.has_image&&job.text==="📷 Ảnh"?"Mình nhận được ảnh rồi 📷 Hiện mình chưa xem nội dung ảnh trong chế độ cơ bản, bạn mô tả thêm giúp mình nhé.":
       await laiberReply(env,job.text,job.customer_display_name);
@@ -234,6 +244,8 @@ async function drainBotQueue(env,botId){
      await notifyMessage(env,{id:replyId,sender_id:botId,receiver_id:job.customer_id,text:reply,created_at:Date.now(),client_id:clientId,has_image:0});
     }
     await finishJob(env,botId,job.message_id,"laiber-bot");
+    const left=await env.DB.prepare("SELECT COUNT(*) AS c FROM support_jobs WHERE staff_id=? AND customer_id=? AND status IN ('queued','processing')").bind(botId,job.customer_id).first().catch(()=>null);
+    await notifyTyping(env,botId,job.customer_id,left&&left.c>0?"processing":"off");
    }catch(e){await finishJob(env,botId,job.message_id,"laiber-bot",e?.message||"bot error").catch(()=>{});}
    finally{botActive--;drainBotQueue(env,botId).catch(()=>{});}
   })();
@@ -501,10 +513,11 @@ h1{font-size:30px;margin:4px 0 2px}
 .suggestRow{display:none;gap:7px;padding:8px 12px 2px;background:#fff;overflow-x:auto;flex-shrink:0}
 .suggestRow.show{display:flex}
 .suggestRow button{white-space:nowrap;background:#eff6ff;color:var(--blue);border:2px dashed #7fb3e8;border-radius:999px;padding:9px 14px;font-weight:800;min-height:42px}
-.typingBubble{align-self:flex-start;background:#eaf4ff;border:2px dashed #0284c7;border-radius:18px;border-bottom-left-radius:6px;padding:11px 16px;font-weight:700;color:var(--ink);display:flex;gap:8px;align-items:center}
-.typingBubble .dots i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#0284c7;margin-right:3px;animation:tblink 1s infinite}
-.typingBubble .dots i:nth-child(2){animation-delay:.18s}.typingBubble .dots i:nth-child(3){animation-delay:.36s}
-@keyframes tblink{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+.typingBubble{align-self:flex-start;background:#eaf4ff;border:2px dashed #0284c7;border-radius:18px;border-bottom-left-radius:6px;padding:11px 16px;font-weight:700;color:var(--ink);display:flex;gap:9px;align-items:center;box-shadow:0 4px 14px rgba(2,132,199,.18)}
+.typingBubble .dots{display:inline-flex;gap:4px;align-items:center;padding:2px 0}
+.typingBubble .dots i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#0284c7;animation:tbounce .9s ease-in-out infinite}
+.typingBubble .dots i:nth-child(2){animation-delay:.15s;background:#0ea5e9}.typingBubble .dots i:nth-child(3){animation-delay:.3s;background:#38bdf8}
+@keyframes tbounce{0%,100%{opacity:.35;transform:translateY(2px) scale(.85)}40%{opacity:1;transform:translateY(-6px) scale(1.15)}70%{opacity:.8;transform:translateY(-1px) scale(1)}}
 .streamBar{display:none;gap:8px;align-items:center;padding:7px 12px;background:#fff7ed;border-top:2px dashed #fdba74;font-weight:800;color:#9a3412}
 .streamBar.show{display:flex}.streamBar button{margin-left:auto;background:#fff;color:#b91c1c;border:2px solid #b91c1c;border-radius:999px;padding:7px 14px;font-weight:900;min-height:40px}
 .pinnedBar{display:none;gap:8px;align-items:center;padding:8px 12px;background:#fefce8;border-bottom:2px dashed #facc15;font-size:13px;font-weight:700}
@@ -565,7 +578,7 @@ html[data-theme="dark"] .head .st{color:var(--mut)}
 <div class="toast" id="toast" role="status"></div><div class="modal" id="previewModal" role="dialog" aria-label="Xem trước"><div class="modalBar"><b id="previewTitle">Xem trước</b><button type="button" id="previewCopy">Copy</button><button type="button" id="previewClose">Đóng ✕</button></div><iframe id="previewFrame" sandbox="" title="Xem trước an toàn"></iframe><pre id="previewText" style="display:none"></pre></div>
 <div class="lightbox" id="lightbox" role="dialog" aria-label="Xem ảnh lớn"><button id="lightboxClose" type="button" aria-label="Đóng ảnh">✕</button><img id="lightboxImg" alt="Ảnh trong cuộc trò chuyện"></div>
 <script>
-var mode="login",me=null,peer=null,lastId=0,pollTimer=null,usersCache=[],readUpTo=0,sendQueue=Promise.resolve(),lastSubmitText="",lastSubmitAt=0,authBusy=false,pendingImages=[],pendingFiles=[],previewCopyText="",ws=null,wsOpen=false,wsRetry=0,wsTimer=null,usersTimer=null,chatCache={},firstId=0,hasMore=false,loadingOlder=false,replyTo=null,typingTimer=0,lastTypingSent=0,usersLoadTimer=null,pinned={};try{pinned=JSON.parse(localStorage.getItem("lc_pinned")||"{}")}catch(e){}
+var mode="login",me=null,peer=null,lastId=0,pollTimer=null,usersCache=[],readUpTo=0,sendQueue=Promise.resolve(),lastSubmitText="",lastSubmitAt=0,authBusy=false,pendingImages=[],pendingFiles=[],previewCopyText="",ws=null,wsOpen=false,wsRetry=0,wsTimer=null,usersTimer=null,chatCache={},firstId=0,hasMore=false,loadingOlder=false,replyTo=null,typingTimer=0,lastTypingSent=0,typingShownAt=0,typingState="processing",awaitingSupportReply=false,usersLoadTimer=null,pinned={};try{pinned=JSON.parse(localStorage.getItem("lc_pinned")||"{}")}catch(e){}
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function initials(n){return (n||"?").trim().charAt(0).toUpperCase()}
@@ -648,15 +661,16 @@ function connectWs(){
   ws=new WebSocket(proto+"//"+location.host+"/api/ws");
  }catch(e){scheduleWsRetry();return}
  ws.onopen=function(){wsOpen=true;wsRetry=0;schedulePoll();setConn();loadUsers(true);if(peer)loadMessages(true)};
- ws.onmessage=function(ev){
+ ws.onmessage=async function(ev){
   var data=null;try{data=JSON.parse(ev.data)}catch(e){return}
   if(data.type==="ping"){try{ws.send(JSON.stringify({type:"pong"}))}catch(e){}return}
 
   if(data.type==="typing"&&peer&&data.from_id===peer.id){
    var lbl={typing:"đang nhập",processing:"đang xử lý",writing_code:"đang viết code",creating_image:"đang tạo ảnh",off:""}[data.state||"typing"];
+   if(data.state==="off"){finishTyping();return}
    if(lbl)$("peerStatus").innerHTML=lbl+'<span class="typingDots"></span>';
+   if(isSupportPeer())awaitingSupportReply=true;
    showTypingBubble(data.state||"typing");
-   if(data.state==="off")updatePeerStatus();
    return;
   }
   if(data.type==="message_update"&&peer){lastId=0;$("msgs").innerHTML="";loadMessages(false);return}
@@ -666,8 +680,15 @@ function connectWs(){
    if(data.type==="message"&&peer&&(m.sender_id===peer.id||m.receiver_id===peer.id)&&m.id){
     var box=$("msgs"),near=box.scrollHeight-box.scrollTop-box.clientHeight<180;
     var dup=(m.client_id&&box.querySelector('[data-client-id="'+m.client_id+'"]'))||box.querySelector('[data-id="'+m.id+'"]');
-    removeTypingBubble();if(!dup){var nb=appendBubble(m);if(m.sender_id===peer.id)streamReveal(nb);lastId=Math.max(lastId,m.id);if(near)box.scrollTop=box.scrollHeight;else if(m.sender_id!==me.id)$("newMsgBtn").classList.add("show")}
+    if(m.sender_id===peer.id){
+     // Rep thật đã tới: giữ ba chấm tối thiểu ~750ms cho khách kịp thấy rồi tắt.
+     await waitTypingMin();
+     if(/^⏳/.test(m.text||"")&&isSupportPeer()){awaitingSupportReply=true}
+     else finishTyping();
+    }
+    if(!dup){var nb=appendBubble(m);if(m.sender_id===peer.id)streamReveal(nb);lastId=Math.max(lastId,m.id);if(near)box.scrollTop=box.scrollHeight;else if(m.sender_id!==me.id)$("newMsgBtn").classList.add("show")}
     else if(dup.dataset.state==="sending"){dup.dataset.id=m.id;dup.dataset.state="sent";statusText(dup)}
+    if(awaitingSupportReply&&isSupportPeer())showTypingBubble(typingState);
     cacheCurrent();
     // Đồng bộ read/attachment metadata nhẹ ở nền, không chặn hiển thị realtime.
     setTimeout(function(){loadMessages(true)},700);
@@ -725,7 +746,11 @@ function openChat(u){
  setAvatar($("peerAvatar"),u);
  updatePeerStatus();
  var cached=chatCache[u.id];
+ awaitingSupportReply=false;typingShownAt=0;clearTimeout(typingTimer);
  $("msgs").innerHTML=cached?cached.html:'<div class="skel"></div><div class="skel"></div>';$("newMsgBtn").classList.remove("show");
+ removeTypingBubble();
+ if(cached&&isSupportPeer()){var bubbles=$("msgs").querySelectorAll(".bubble");var lastB=bubbles[bubbles.length-1];
+  if(lastB&&Number(lastB.dataset.sender)===me.id&&Date.now()-Number(lastB.dataset.at||0)<7200000){awaitingSupportReply=true;showTypingBubble("processing")}}
  if(cached){lastId=cached.lastId;firstId=cached.firstId;hasMore=cached.hasMore;readUpTo=cached.readUpTo;bindBubbleMedia();requestAnimationFrame(function(){$("msgs").scrollTop=$("msgs").scrollHeight})}
  setConn();
  try{$("text").value=localStorage.getItem(draftKey())||""}catch(e){$("text").value=""}
@@ -974,16 +999,29 @@ function streamReveal(div){
   var box=$("msgs");if(box.scrollHeight-box.scrollTop-box.clientHeight<220)box.scrollTop=box.scrollHeight;
   if(i>=full.length)stopStream();
  },28);}
+function isSupportPeer(){return !!(peer&&(peer.username==="laiber"||peer.username==="laiberstaff1"||peer.username==="staff1"))}
 function showTypingBubble(state){
- removeTypingBubble();
- if(state==="off")return;
+ if(state==="off"){finishTyping();return}
+ typingState=state||"processing";
  var labels={typing:"đang nhập",processing:"đang xử lý",writing_code:"đang viết code",creating_image:"đang tạo ảnh"};
- var div=document.createElement("div");div.className="typingBubble";div.id="typingBubble";
- div.innerHTML='<span>'+esc(peer?peer.display_name:"")+" "+(labels[state]||labels.typing)+'</span><span class="dots"><i></i><i></i><i></i></span>';
+ var div=$("typingBubble");
+ if(!div){
+  div=document.createElement("div");div.className="typingBubble";div.id="typingBubble";
+  div.setAttribute("role","status");div.setAttribute("aria-live","polite");
+  if(!typingShownAt)typingShownAt=Date.now();
+ }
+ div.innerHTML='<span>'+esc(peer?peer.display_name:"")+" "+(labels[typingState]||labels.processing)+'</span><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
  $("msgs").appendChild(div);
- var box=$("msgs");if(box.scrollHeight-box.scrollTop-box.clientHeight<220)box.scrollTop=box.scrollHeight;
- clearTimeout(typingTimer);typingTimer=setTimeout(function(){removeTypingBubble();updatePeerStatus()},9000);}
+ var box=$("msgs");if(box.scrollHeight-box.scrollTop-box.clientHeight<260)box.scrollTop=box.scrollHeight;
+ clearTimeout(typingTimer);
+ // AI staff/@laiber: ba chấm giữ nguyên tới khi rep thật tới, không tự tắt sau 9s.
+ if(!(isSupportPeer()&&awaitingSupportReply))
+  typingTimer=setTimeout(function(){finishTyping()},9000);}
 function removeTypingBubble(){var el=$("typingBubble");if(el)el.remove()}
+function finishTyping(){awaitingSupportReply=false;typingShownAt=0;clearTimeout(typingTimer);removeTypingBubble();updatePeerStatus()}
+function waitTypingMin(){
+ var left=typingShownAt?750-(Date.now()-typingShownAt):0;
+ return left>0?new Promise(function(r){setTimeout(r,left)}):Promise.resolve();}
 async function loadMessages(silent){
  if(!peer)return;
  try{
@@ -996,6 +1034,12 @@ async function loadMessages(silent){
   var box=$("msgs");
   var nearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<160;
   var gotTheirs=false;
+  var theirsFresh=data.messages.some(function(m){return m.sender_id!==me.id&&!box.querySelector('[data-id="'+m.id+'"]')});
+  if(theirsFresh&&isSupportPeer()){
+   var lastTheirs=null;data.messages.forEach(function(m){if(m.sender_id!==me.id)lastTheirs=m});
+   await waitTypingMin();
+   if(lastTheirs&&/^⏳/.test(lastTheirs.text||""))awaitingSupportReply=true;else finishTyping();
+  }
   data.messages.forEach(function(m){
    lastId=Math.max(lastId,m.id);
    if(m.sender_id!==me.id)gotTheirs=true;
@@ -1005,6 +1049,11 @@ async function loadMessages(silent){
    if(box.querySelector('[data-id="'+m.id+'"]'))return;
    appendBubble(m);
   });
+  if(isSupportPeer()&&data.messages.length){
+   var lastMsg=data.messages[data.messages.length-1];
+   if(lastMsg.sender_id===me.id&&Date.now()-Number(lastMsg.created_at||0)<7200000){awaitingSupportReply=true;showTypingBubble(typingState)}
+   else if(awaitingSupportReply)showTypingBubble(typingState);
+  }
   if(data.read_up_to)readUpTo=Math.max(readUpTo,data.read_up_to);
   markSeen();
   cacheCurrent();
@@ -1056,6 +1105,7 @@ function queueSend(div){
  div.dataset.state="sending";div.dataset.queued="1";statusText(div);
  sendQueue=sendQueue.then(async function(){
   div.dataset.queued="";
+  if(peer&&Number(div.dataset.to)===peer.id&&isSupportPeer()){awaitingSupportReply=true;showTypingBubble("processing")}
   try{
    var payload={to:Number(div.dataset.to),text:div.dataset.text,client_id:div.dataset.clientId};
    if(div.dataset.imageData)payload.image={mime:div.dataset.imageMime,data:div.dataset.imageData,width:Number(div.dataset.imageWidth)||null,height:Number(div.dataset.imageHeight)||null};
@@ -1073,6 +1123,7 @@ function queueSend(div){
    loadUsers(true);
   }catch(err){
    div.dataset.state="failed";statusText(div);
+   if(isSupportPeer())finishTyping();
   }
  });
 }
@@ -1154,6 +1205,7 @@ $("composer").addEventListener("submit",function(e){
  images.forEach(function(img,idx){var div=appendBubble({sender_id:me.id,receiver_id:peer.id,text:!sentCaption?text:"📷 Ảnh",created_at:now+idx,client_id:newClientId(),image_data:img.data,image_mime:img.mime,image_width:img.width,image_height:img.height});sentCaption=true;div.dataset.state="sending";statusText(div);queueSend(div)});
  files.forEach(function(f,idx){var div=appendBubble({sender_id:me.id,receiver_id:peer.id,text:!sentCaption?text:("📎 "+f.name),created_at:now+images.length+idx,client_id:newClientId(),file_data:f.data,file_name:f.name,file_mime:f.mime,file_size:f.size});sentCaption=true;div.dataset.state="sending";statusText(div);queueSend(div)});
  if(!images.length&&!files.length){var div=appendBubble({sender_id:me.id,receiver_id:peer.id,text:text,created_at:now,client_id:newClientId()});div.dataset.state="sending";statusText(div);queueSend(div)}
+ if(isSupportPeer()){awaitingSupportReply=true;showTypingBubble("processing")}
  var box=$("msgs");box.scrollTop=box.scrollHeight;$("text").focus();
 });
 
@@ -1213,7 +1265,7 @@ export default {
     const path = url.pathname;
     try {
       if (path === "/" || path === "/index.html") {
-        const etag='"lc-'+HTML.length+'-20261228files1"';
+        const etag='"lc-'+HTML.length+'-20261228typing1"';
         if(request.headers.get("If-None-Match")===etag)return new Response(null,{status:304,headers:{"ETag":etag,"Cache-Control":"no-cache, must-revalidate"}});
         return new Response(HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, must-revalidate", "ETag": etag } });
       }
@@ -1361,6 +1413,7 @@ export default {
           const workerId=/^[A-Za-z0-9_.:-]{1,80}$/.test(String(b.worker_id||""))?String(b.worker_id):"staff-"+staff.id;
           await ensureImageTable(env);await ensureFileTables(env);
           const jobs=await claimJobs(env,staff.id,workerId,b.limit,parseInt(b.message_id||"0",10)||0);
+          for(const j of jobs)await notifyTyping(env,staff.id,j.customer_id,"processing");
           return json({ok:true,worker_id:workerId,jobs,claimed:jobs.length,lease_ms:QUEUE_LIMITS.leaseMs,
             note:"Khóa nguyên tử theo message_id; worker khác không claim trùng. Trả lời kèm reply_to_message_id + worker_id, hoặc gọi /complete."});
         }
@@ -1371,9 +1424,12 @@ export default {
           if(path.endsWith("/heartbeat")){
             await ensureQueue(env);const r=await env.DB.prepare(`UPDATE support_jobs SET lease_until=? WHERE message_id=? AND staff_id=? AND status='processing' AND claimed_by=?`)
               .bind(Date.now()+QUEUE_LIMITS.leaseMs,messageId,staff.id,workerId).run();
+            if(r.meta?.changes){const j0=await env.DB.prepare("SELECT customer_id FROM support_jobs WHERE message_id=?").bind(messageId).first().catch(()=>null);if(j0)await notifyTyping(env,staff.id,j0.customer_id,"processing");}
             return r.meta?.changes?json({ok:true,message_id:messageId,lease_ms:QUEUE_LIMITS.leaseMs}):json({error:"Job không thuộc worker này hoặc đã hết khóa"},409);
           }
           const ok=await finishJob(env,staff.id,messageId,workerId,path.endsWith("/fail")?(b.error||"worker failed"):null);
+          if(ok){const j0=await env.DB.prepare("SELECT customer_id,status FROM support_jobs WHERE message_id=?").bind(messageId).first().catch(()=>null);
+           if(j0)await notifyTyping(env,staff.id,j0.customer_id,j0.status==="done"||j0.status==="failed"?"off":"processing");}
           return ok?json({ok:true,message_id:messageId,status:path.endsWith("/fail")?"requeued_or_failed":"done"}):json({error:"Job không thuộc worker này hoặc đã xong"},409);
         }
         if(path==="/api/staff/metrics"&&request.method==="GET"){
@@ -1455,6 +1511,8 @@ export default {
               if(open)jobDone=await finishJob(env,staff.id,open.message_id,open.claimed_by||replyWorkerId);
             }
           }catch(e){}
+          const leftJobs=await env.DB.prepare("SELECT COUNT(*) AS c FROM support_jobs WHERE staff_id=? AND customer_id=? AND status IN ('queued','processing')").bind(staff.id,to).first().catch(()=>null);
+          await notifyTyping(env,staff.id,to,leftJobs&&leftJobs.c>0?"processing":"off");
           return json({ok:true,id:res.meta.last_row_id,created_at:nowMs,to,job_done:jobDone,image_url:imageBytes?"/api/image?id="+res.meta.last_row_id:null,file_url:attachment?"/api/file?id="+res.meta.last_row_id:null});
         }
         return json({error:"Không tìm thấy API staff"},404);
@@ -1618,7 +1676,7 @@ export default {
         if (!text) return json({ error: "Tin nhắn trống" }, 400);
         const peer = await env.DB.prepare("SELECT id,username FROM users WHERE id=?").bind(to).first();
         if (!peer) return json({ error: "Không tìm thấy người dùng" }, 404);
-        const supportPeer=(peer.username==="laiber"||peer.username===String(env.STAFF_USERNAME||"staff1").toLowerCase());
+        const supportPeer=isSupportUsername(env,peer.username);
         if(supportPeer){
           const adm=await queueAdmission(env,me.id);
           if(!adm.ok)return json({error:adm.error,retry_after_seconds:adm.retry_after_seconds},429,{"Retry-After":String(adm.retry_after_seconds)});
@@ -1653,8 +1711,14 @@ export default {
         if(attachment)await storeFile(env,res.meta.last_row_id,attachment,nowMs);
         await notifyMessage(env,{id:res.meta.last_row_id,sender_id:me.id,receiver_id:to,text,created_at:nowMs,client_id:clientId,has_image:imageBytes?1:0,has_file:attachment?1:0,file_name:attachment?attachment.name:null,file_mime:attachment?attachment.mime:null,file_size:attachment?attachment.bytes.length:null});
         let queueInfo=null;
-        if(supportPeer&&me.username!=="laiber"){
+        if(supportPeer&&!isSupportUsername(env,me.username)){
           queueInfo=await enqueueJob(env,res.meta.last_row_id,me.id,to,text,!!imageBytes,!!attachment,nowMs);
+          // Bật ba chấm bay bay ngay, không chờ staff tự gọi /api/staff/typing.
+          await notifyTyping(env,to,me.id,"processing");
+        }
+        if(isSupportUsername(env,me.username)&&!supportPeer){
+          // Staff rep bằng web thường cũng tắt ba chấm phía khách.
+          await notifyTyping(env,me.id,to,"off");
         }
         if (peer.username === "laiber" && me.username !== "laiber") {
           await env.DB.prepare("UPDATE users SET last_seen=? WHERE id=?").bind(Date.now(), to).run();
@@ -1664,6 +1728,7 @@ export default {
             const st=await env.DB.prepare("INSERT INTO messages(sender_id,receiver_id,text,created_at,client_id) VALUES(?,?,?,?,?)")
               .bind(to,me.id,statusText,Date.now()+1,"job_status_"+res.meta.last_row_id).run();
             await notifyMessage(env,{id:st.meta.last_row_id,sender_id:to,receiver_id:me.id,text:statusText,created_at:Date.now()+1,has_image:0});
+            await notifyTyping(env,to,me.id,"processing");
             const drain=drainBotQueue(env,to).catch(()=>{});
             if(ctx&&ctx.waitUntil)ctx.waitUntil(drain);else await drain;
           }else{
@@ -1675,6 +1740,8 @@ export default {
                 .bind(to, me.id, reply, Date.now() + 1,"job_"+res.meta.last_row_id).run();
               await notifyMessage(env,{id:botRes.meta.last_row_id,sender_id:to,receiver_id:me.id,text:reply,created_at:Date.now()+1,has_image:0});
               await finishJob(env,to,res.meta.last_row_id,"laiber-bot");
+              const leftBot=await env.DB.prepare("SELECT COUNT(*) AS c FROM support_jobs WHERE staff_id=? AND customer_id=? AND status IN ('queued','processing')").bind(to,me.id).first().catch(()=>null);
+              await notifyTyping(env,to,me.id,leftBot&&leftBot.c>0?"processing":"off");
             }
           }
         }
