@@ -553,7 +553,7 @@ html[data-theme="dark"] .head .st{color:var(--mut)}
 <div class="err" id="authErr"></div>
 <button type="button" class="big" id="authBtn">Đăng nhập</button>
 <div class="note">Mật khẩu được mã hoá một chiều (PBKDF2) trước khi lưu.<br>Đừng dùng mật khẩu của tài khoản quan trọng khác.</div>
-<div class="repoRow"><button type="button" class="themeBtn" data-theme-toggle aria-label="Đổi giao diện sáng/tối">🌙 Tối</button></div><div class="repoRow"><a class="repoLink" href="https://github.com/vuongnhatm-boop/Laiber-Chat" target="_blank" rel="noopener noreferrer">⌘ Mã nguồn GitHub</a></div>
+<div class="repoRow"><button type="button" class="themeBtn" data-theme-toggle aria-label="Đổi giao diện sáng/tối">🌙 Tối</button></div>
 </div></div>
 
 <div id="app"><div class="layout">
@@ -561,7 +561,6 @@ html[data-theme="dark"] .head .st{color:var(--mut)}
  <div class="me"><div class="avatar" id="myAvatar">?</div><b id="myName"></b><button type="button" class="themeBtn" data-theme-toggle aria-label="Đổi giao diện sáng/tối">🌙</button><button class="logout" id="logoutBtn">Đăng xuất</button></div>
  <div class="search"><input id="search" placeholder="Tìm người dùng…"></div>
  <div class="users" id="users"></div>
- <div class="sideRepo"><a class="repoLink" href="https://github.com/vuongnhatm-boop/Laiber-Chat" target="_blank" rel="noopener noreferrer">⌘ Mã nguồn GitHub</a></div>
 </aside>
 <section class="main" id="main">
  <div class="dropHint" id="dropHint">Thả file vào đây để gửi 📎</div><div class="placeholder" id="placeholder"><div style="font-size:52px">🐭</div><b>Chọn một người để bắt đầu nhắn</b><span>Chạm vào một người trong danh sách để nhắn. Nhắn với @laiber (trợ lý AI) để được trả lời tự động. Chỉ nhắn với người bạn quen, đừng gửi mật khẩu hay thông tin riêng tư.</span></div>
