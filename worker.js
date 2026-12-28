@@ -605,7 +605,7 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
 @keyframes wave{0%,60%,100%{transform:translateY(0);opacity:0.4}30%{transform:translateY(-4px);opacity:1}}
 
 /* Rich Markdown */
-.rich{white-space:normal;overflow-wrap:anywhere}
+.rich{white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%}
 .rich>*:first-child{margin-top:0}
 .rich>*:last-child{margin-bottom:0}
 .rich p{margin:0 0 7px}
@@ -634,16 +634,6 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
 .codehead button:hover{background:rgba(255,255,255,0.20)}
 .codeblock pre{margin:0;padding:11px 13px;overflow-x:auto;max-height:420px;font:12.8px/1.55 var(--font-mono);white-space:pre;tab-size:2}
 .tok-k{color:#7dd3fc;font-weight:500}.tok-s{color:#fde68a}.tok-n{color:#f9a8d4}.tok-c{color:#64748b;font-style:italic}
-
-/* Canvas card */
-.canvasCard{margin:8px 0;padding:12px 14px;border-radius:12px;background:var(--bg-side);border:1px solid var(--border);color:var(--ink)}
-.canvasCardHead{display:flex;align-items:center;gap:8px;margin-bottom:4px;font-weight:600;font-size:13.5px}
-.canvasCard small{display:block;color:var(--ink-2);font-size:12px;line-height:1.45;margin-bottom:10px}
-.canvasActions{display:flex;gap:6px;flex-wrap:wrap}
-.canvasBtn{height:32px;padding:0 12px;border-radius:8px;font-size:12.5px;font-weight:600;background:var(--bg-input);color:var(--ink);display:inline-flex;align-items:center;gap:5px;transition:background .12s,color .12s}
-.canvasBtn.primary{background:var(--accent);color:#fff}
-.canvasBtn.primary:hover{background:var(--accent-hover)}
-.canvasBtn:not(.primary):hover{background:var(--accent-soft);color:var(--accent)}
 
 /* Attachments */
 .bubble .msgimg{display:block;max-width:min(340px,100%);max-height:360px;width:auto;height:auto;border-radius:12px;margin:2px 0 4px;cursor:zoom-in;background:var(--bg-input)}
@@ -696,7 +686,12 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
 .emojiBar button{width:34px;height:34px;border-radius:8px;font-size:19px;display:flex;align-items:center;justify-content:center;transition:background .12s}
 .emojiBar button:hover{background:var(--bg-hover)}
 
-.composerBar{display:flex;align-items:flex-end;gap:8px}
+.mdLivePrev{display:none;max-height:160px;overflow-y:auto;padding:9px 12px;background:var(--bg-composer);border:1px solid var(--border);border-radius:14px;box-shadow:0 2px 10px rgba(15,23,42,0.06);font-size:13.5px;line-height:1.45}
+.mdLivePrev.show{display:block}
+.mdLiveHead{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:0.04em;margin-bottom:5px}
+.mdLiveHead button{font-size:11px;color:var(--ink-3);font-weight:600;padding:1px 6px;border-radius:6px}
+.mdLiveHead button:hover{background:var(--bg-hover);color:var(--ink)}
+.composerBar{display:flex;align-items:flex-end;gap:8px;width:100%;min-width:0}
 .composerPill{flex:1;min-width:0;display:flex;align-items:flex-end;gap:4px;background:var(--bg-composer);border:1px solid var(--border);border-radius:24px;padding:4px 6px 4px 6px;box-shadow:0 2px 10px rgba(15,23,42,0.06);transition:border-color .15s}
 .composerPill:focus-within{border-color:rgba(var(--accent-rgb),0.55)}
 .composerPill textarea{flex:1;min-width:0;border:0;background:transparent;outline:none;resize:none;padding:9px 6px;min-height:40px;max-height:176px;line-height:1.45;font-size:14.5px;color:var(--ink)}
@@ -862,7 +857,7 @@ html[data-theme="dark"] .cvPreviewStage{background:#0a1017}
 .cvIsDoc .cvDocPaper{display:block}
 
 /* Compact Gemini-style Artifact Card inside chat bubble */
-.canvasCard{display:flex;align-items:center;gap:12px;margin:8px 0;padding:11px 13px;border-radius:14px;background:var(--bg-side);border:1px solid var(--border);box-shadow:0 2px 8px rgba(15,23,42,0.05);cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s;text-align:left}
+.canvasCard{display:flex;align-items:center;gap:10px;width:100%;max-width:100%;min-width:0;overflow:hidden;box-sizing:border-box;margin:6px 0;padding:10px 12px;border-radius:14px;background:var(--bg-side);border:1px solid var(--border);box-shadow:0 2px 8px rgba(15,23,42,0.05);cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s;text-align:left;flex-wrap:wrap}
 .canvasCard:hover{border-color:rgba(var(--accent-rgb),0.55);background:var(--accent-soft)}
 .canvasCard.active{border-color:var(--accent);box-shadow:0 0 0 2px rgba(var(--accent-rgb),0.18)}
 .ccIcon{width:38px;height:38px;border-radius:10px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;flex-shrink:0}
@@ -1025,6 +1020,7 @@ html[data-theme="dark"] .cvPreviewStage{background:#0a1017}
               </button>
             </div>
 
+            <div class="mdLivePrev" id="mdLivePrev"><div class="mdLiveHead"><span>Xem trước Markdown (sẽ hiển thị đẹp khi gửi)</span><button type="button" id="mdLiveHide">Ẩn</button></div><div id="mdLiveBody"></div></div>
             <div class="previewTray" id="previewTray" aria-label="Tệp sắp gửi"></div>
 
             <div class="toolsPopover" id="toolsPopover">
@@ -2259,9 +2255,19 @@ function queueSend(row){
 
 /* Composer */
 $("text").addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("composer").requestSubmit()}});
+var mdPrevMuted=false;
+if($("mdLiveHide"))$("mdLiveHide").onclick=function(){mdPrevMuted=true;$("mdLivePrev").classList.remove("show")};
 function syncComposer(){
   var t=$("text");t.style.height="auto";t.style.height=Math.min(176,Math.max(40,t.scrollHeight))+"px";
   var cc=$("charCount");cc.textContent=t.value.length+"/20000";cc.classList.toggle("show",t.value.length>200);
+  var val=t.value||"";
+  var hasMd=/(^|\\n)#{1,4}\\s|\\*\\*[^*]+\\*\\*|~~[^~]+~~|\`[^\`]+\`|\\[[^\\]]+\\]\\(https?:\\/\\/|(^|\\n)\\s*[-*•]\\s+|(^|\\n)\\s*\\d+[.)]\\s+|\`\`\`/.test(val);
+  var mp=$("mdLivePrev");
+  if(!val.trim()){mdPrevMuted=false;if(mp)mp.classList.remove("show");return}
+  if(mp&&hasMd&&!mdPrevMuted){
+    $("mdLiveBody").innerHTML=renderRich(val);
+    mp.classList.add("show");
+  }else if(mp){mp.classList.remove("show")}
 }
 $("text").addEventListener("input",function(){
   saveDraft();syncComposer();
@@ -2274,7 +2280,7 @@ function insertTemplate(tpl){
   syncComposer();saveDraft();t.focus();
 }
 $("codeBtn").onclick=function(){insertTemplate("\\n\`\`\`js\\n// viết code ở đây\\nconsole.log('Laiber');\\n\`\`\`\\n");$("toolsPopover").classList.remove("show")};
-$("canvasBtn").onclick=function(){insertTemplate("\\n\`\`\`canvas\\n<!doctype html><style>body{font-family:sans-serif;background:#e8f3fd;display:grid;place-items:center;height:100vh;margin:0}h1{color:#2374d1}</style><h1>Canvas Laiber</h1>\\n\`\`\`\\n");$("toolsPopover").classList.remove("show")};
+$("canvasBtn").onclick=function(){insertTemplate("\\n\`\`\`canvas\\n<!doctype html>\\n<html lang=\\"vi\\">\\n<head>\\n<meta charset=\\"utf-8\\">\\n<title>Canvas Laiber</title>\\n<style>\\n  body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#e8f3fd}\\n  h1{color:#2374d1}\\n</style>\\n</head>\\n<body>\\n  <h1>Canvas Laiber</h1>\\n</body>\\n</html>\\n\`\`\`\\n");$("toolsPopover").classList.remove("show")};
 $("mdBtn").onclick=function(){insertTemplate("\\n## Tiêu đề\\n**Chữ đậm**, \`code\`, [liên kết](https://example.com)\\n- Mục 1\\n- Mục 2\\n");$("toolsPopover").classList.remove("show")};
 $("text").addEventListener("focus",function(){setTimeout(function(){scrollBottom(false)},260)});
 
