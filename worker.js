@@ -1455,6 +1455,16 @@ function setConn(){
 }
 window.addEventListener("online",function(){setConn();loadUsers(true);if(peer)loadMessages(true);if(!wsOpen)connectWs()});
 window.addEventListener("offline",setConn);
+document.addEventListener("keydown",function(e){
+  var k=(e.key||"").toLowerCase();
+  if(e.key==="F12"||((e.ctrlKey||e.metaKey)&&k==="u")||((e.ctrlKey||e.metaKey)&&e.shiftKey&&["i","j","c"].indexOf(k)>=0)){
+    e.preventDefault();e.stopPropagation();toast("Không hỗ trợ xem mã nguồn tại đây");return false;
+  }
+},true);
+document.addEventListener("contextmenu",function(e){
+  if(e.target&&e.target.closest&&e.target.closest("textarea,input,.codeblock,.canvasCard,.cvEditorWrap,.modal,pre,a"))return;
+  e.preventDefault();
+});
 
 async function api(path,opts){
   var r,ctl=(typeof AbortController!=="undefined")?new AbortController():null,timer=null;
@@ -2056,7 +2066,13 @@ function renderAiWelcome(){
   inner.appendChild(w);
 }
 function removeAiWelcome(){var w=$("msgsInner").querySelector(".aiWelcome");if(w)w.remove()}
-function showAiThinking(on){
+function fmtElapsed(ms){
+  var sec=Math.max(0,ms/1000);
+  if(sec<60)return sec.toFixed(1)+"s";
+  var m=Math.floor(sec/60),s=Math.floor(sec%60);
+  return m+"m "+(s<10?"0":"")+s+"s";
+}
+function showAiThinking(on,startAt){
   clearTimeout(aiWaitTimer);clearInterval(aiTickTimer);
   var existing=$("aiThinkingRow");
   var pa=$("peerAvatar"),sb=$("sendBtn");
@@ -2078,12 +2094,13 @@ function showAiThinking(on){
   if(asb){asb.innerHTML='<span class="stopSq"></span>';asb.title="Dừng chờ"}
   if(canvasModeOn){$("cvAmbientText").textContent="Đang xây dựng trong Canvas…";$("cvAmbient").classList.add("show")}
   var stages=canvasModeOn?["Đang đọc yêu cầu thiết kế…","Đang dựng bố cục & giao diện…","Đang viết code HTML/CSS/JS…","Đang hoàn thiện bản xem trước…"]:["Đang đọc câu hỏi của bạn…","Đang phân tích ngữ cảnh…","Đang tổng hợp ý chính…","Đang soạn câu trả lời…"];
+  if(startAt&&Number(startAt)>0)aiWaitStart=Number(startAt);
+  else if(!existing||!aiWaitStart)aiWaitStart=Date.now();
   if(!existing){
-    aiWaitStart=Date.now();
     existing=document.createElement("div");
     existing.id="aiThinkingRow";
     existing.className="msgRow theirs hasTail";
-    existing.innerHTML='<div class="thinkLive"><div class="thinkTop"><span class="aiSpinner"></span><span class="thinkText">'+esc((peer&&peer.display_name)||"LAI")+' đang suy nghĩ</span><span class="aiTimer" id="aiTimer">0.0s</span></div><div class="thinkSub" id="aiThinkStage">'+esc(stages[0])+'</div></div>';
+    existing.innerHTML='<div class="thinkLive"><div class="thinkTop"><span class="aiSpinner"></span><span class="thinkText">'+esc((peer&&peer.display_name)||"LAI")+' đang suy nghĩ</span><span class="aiTimer" id="aiTimer">'+fmtElapsed(Date.now()-aiWaitStart)+'</span></div><div class="thinkSub" id="aiThinkStage">'+esc(stages[0])+'</div></div>';
     $("msgsInner").appendChild(existing);
     scrollBottom(true);
   }else{
@@ -2091,15 +2108,14 @@ function showAiThinking(on){
     scrollBottom(true);
   }
   aiTickTimer=setInterval(function(){
-    var elapsed=(Date.now()-aiWaitStart)/1000;
-    var el=$("aiTimer");if(el)el.textContent=elapsed.toFixed(1)+"s";
+    var ms=Date.now()-aiWaitStart;
+    var el=$("aiTimer");if(el)el.textContent=fmtElapsed(ms);
     var st=$("aiThinkStage");
     if(st){
-      var idx=Math.floor(elapsed/2.4)%stages.length;
+      var idx=Math.floor((ms/1000)/2.4)%stages.length;
       if(st.textContent!==stages[idx])st.textContent=stages[idx];
     }
-  },150);
-  aiWaitTimer=setTimeout(function(){showAiThinking(false);showPeerTyping(false)},120000);
+  },200);
 }
 
 /* Status ticks */
@@ -2465,8 +2481,9 @@ async function loadMessages(silent){
     if(isStaff(peer)&&!aiStoppedByUser){
       var allRows=Array.prototype.slice.call(inner.querySelectorAll(".msgRow")).filter(function(r){return r.id!=="aiThinkingRow"});
       var lastRow=allRows.length?allRows[allRows.length-1]:null;
-      if(lastRow&&Number(lastRow.dataset.sender)===me.id&&(Date.now()-Number(lastRow.dataset.at||0))<90000){
-        if(!$("aiThinkingRow"))showAiThinking(true);
+      var lastAt=lastRow?Number(lastRow.dataset.at||0):0;
+      if(lastRow&&Number(lastRow.dataset.sender)===me.id&&lastAt>0&&(Date.now()-lastAt)<900000){
+        if(!$("aiThinkingRow"))showAiThinking(true,lastAt);
       }
     }
     cacheCurrent();
