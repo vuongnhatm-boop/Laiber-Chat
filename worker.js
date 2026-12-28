@@ -543,7 +543,7 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
 /* Messages stream */
 .msgsWrap{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
 .msgs{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:12px clamp(12px,3vw,28px) 16px;display:flex;flex-direction:column;overscroll-behavior:contain;scroll-behavior:auto}
-.msgsInner{width:100%;max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:2px}
+.msgsInner{width:100%;min-width:0;max-width:860px;margin:0 auto;padding-top:16px;display:flex;flex-direction:column;gap:2px}
 .loadOlder{align-self:center;margin:4px auto 10px;background:var(--bg-side);color:var(--accent);border:1px solid var(--border);border-radius:999px;padding:7px 16px;font-size:12.5px;font-weight:600;box-shadow:0 2px 6px rgba(15,23,42,0.06)}
 .loadOlder:hover{background:var(--accent-soft)}
 .dateChip{align-self:center;margin:12px auto 8px;padding:4px 12px;border-radius:999px;background:var(--date-bg);color:var(--date-ink);font-size:12px;font-weight:600;letter-spacing:0.01em;backdrop-filter:blur(8px);user-select:none}
@@ -589,7 +589,7 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
 .retryBtn:hover{filter:brightness(0.96)}
 
 /* Hover action bar */
-.msgActions{position:absolute;top:-14px;display:flex;align-items:center;gap:2px;background:var(--popover-bg);border:1px solid var(--border);border-radius:999px;padding:2px 4px;box-shadow:0 4px 14px rgba(15,23,42,0.12);opacity:0;pointer-events:none;transform:translateY(3px);transition:opacity .14s,transform .14s;z-index:8}
+.msgActions{position:absolute;top:-12px;display:flex;align-items:center;gap:2px;background:var(--popover-bg);border:1px solid var(--border);border-radius:999px;padding:2px 4px;box-shadow:0 4px 14px rgba(15,23,42,0.12);opacity:0;pointer-events:none;transform:translateY(3px);transition:opacity .14s,transform .14s;z-index:8}
 .msgRow.mine .msgActions{right:6px}
 .msgRow.theirs .msgActions{left:6px}
 .msgRow:hover .msgActions,.msgRow:focus-within .msgActions{opacity:1;pointer-events:auto;transform:none}
@@ -660,7 +660,7 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
 
 /* Composer Dock */
 .composerDock{padding:6px clamp(8px,2.5vw,20px) calc(10px + env(safe-area-inset-bottom));position:relative;z-index:10;flex-shrink:0}
-.composerInner{max-width:860px;margin:0 auto;position:relative;display:flex;flex-direction:column;gap:6px}
+.composerInner{width:100%;min-width:0;max-width:860px;margin:0 auto;position:relative;display:flex;flex-direction:column;gap:6px}
 .replyBar{display:none;align-items:center;gap:10px;padding:7px 10px 7px 12px;background:var(--bg-composer);border:1px solid var(--border);border-radius:14px;box-shadow:0 2px 10px rgba(15,23,42,0.06)}
 .replyBar.show{display:flex}
 .replyBar .rLine{width:3px;height:28px;border-radius:99px;background:var(--accent);flex-shrink:0}
@@ -762,6 +762,7 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
 
 /* Gemini Canvas Workspace (True 2-pane: Chat | Resizer | Canvas) */
 body.canvasOpen .side{display:none}
+body.canvasOpen .main{min-width:300px}
 .cvSideToggle{display:none}
 body.canvasOpen .cvSideToggle{display:inline-flex}
 .canvasResizer{display:none;width:7px;flex-shrink:0;cursor:col-resize;background:var(--border);position:relative;z-index:26;transition:background .15s}
@@ -776,14 +777,14 @@ body.resizing iframe{pointer-events:none}
 @keyframes canvasIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
 
 .cvHead{height:58px;padding:0 10px 0 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-shrink:0;background:var(--bg-side)}
-.cvDocMeta{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+.cvDocMeta{display:flex;align-items:center;gap:5px;flex:1 1 auto;min-width:0;overflow:hidden}
 .cvDocIcon{width:30px;height:30px;border-radius:8px;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .cvTitleInput{flex:1;min-width:70px;max-width:220px;border:1px solid transparent;border-radius:8px;padding:4px 7px;background:transparent;font-size:13.5px;font-weight:700;color:var(--ink);outline:none;text-overflow:ellipsis}
 .cvTitleInput:hover{background:var(--bg-hover)}
 .cvTitleInput:focus{background:var(--bg-side);border-color:var(--accent)}
 .cvVerSel{height:26px;padding:0 6px;border-radius:7px;border:1px solid var(--border);background:var(--bg-input);color:var(--ink-2);font-size:11.5px;font-weight:600;cursor:pointer;outline:none;flex-shrink:0}
 .cvHistBtns{display:inline-flex;align-items:center;gap:1px;flex-shrink:0}
-.cvIconBtn{width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2);transition:background .12s,color .12s;flex-shrink:0;position:relative}
+.cvIconBtn{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2);transition:background .12s,color .12s;flex-shrink:0;position:relative}
 .cvIconBtn:hover{background:var(--bg-hover);color:var(--ink)}
 .cvIconBtn.on{background:var(--accent-soft);color:var(--accent)}
 .cvIconBtn:disabled{opacity:0.35;cursor:default}
@@ -870,17 +871,11 @@ html[data-theme="dark"] .cvPreviewStage{background:#0a1017}
 .codehead button.runBtn{background:rgba(51,144,236,0.28);color:#bae6fd}
 .codehead button.runBtn:hover{background:rgba(51,144,236,0.48);color:#fff}
 
-@media(max-width:1024px){
-  body.canvasOpen .canvasResizer{display:none}
-  .canvasPane{position:fixed;inset:0;width:100%!important;max-width:100%!important;min-width:0;border-left:0;z-index:115}
-  .cvTitleInput{max-width:150px}
-}
-
 /* === EXACT GEMINI CANVAS OVERLAY === */
 .canvasPane{background:var(--bg-app);padding:8px 8px 8px 0;box-shadow:none}
-.cvSheet{flex:1;min-height:0;display:flex;flex-direction:column;background:#ffffff;border:1px solid var(--border);border-radius:20px;overflow:hidden;box-shadow:0 12px 36px rgba(15,23,42,0.08)}
+.cvSheet{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:#ffffff;border:1px solid var(--border);border-radius:20px;overflow:hidden;box-shadow:0 12px 36px rgba(15,23,42,0.08)}
 html[data-theme="dark"] .cvSheet{background:#1b1c1d;border-color:rgba(255,255,255,0.08);box-shadow:0 16px 48px rgba(0,0,0,0.45)}
-.cvHead{height:52px;padding:0 10px 0 16px;background:#f4f6f9;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-shrink:0}
+.cvHead{height:52px;padding:0 8px 0 12px;background:#f4f6f9;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px;flex-shrink:0;min-width:0;overflow:visible}
 html[data-theme="dark"] .cvHead{background:#232426;border-bottom-color:rgba(255,255,255,0.07)}
 .cvDots{display:inline-flex;align-items:center;gap:3px;flex-shrink:0;margin-right:2px}
 .cvDots span{width:5px;height:5px;border-radius:50%;background:var(--ink-2)}
@@ -888,7 +883,7 @@ html[data-theme="dark"] .cvHead{background:#232426;border-bottom-color:rgba(255,
 .cvDots.gen span{background:var(--accent);animation:cvDotPulse 1s ease-in-out infinite}
 .cvDots.gen span:last-child{animation-delay:.2s}
 @keyframes cvDotPulse{0%,100%{opacity:0.35;transform:scale(0.85)}50%{opacity:1;transform:scale(1.25)}}
-.cvTitleInput{font-size:14.5px;font-weight:500;max-width:300px;color:var(--ink)}
+.cvTitleInput{font-size:13.5px;font-weight:600;max-width:200px;min-width:54px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cvExportWrap{position:relative;flex-shrink:0}
 .cvExportBtn{height:32px;padding:0 11px;border-radius:9px;background:rgba(15,23,42,0.07);border:1px solid var(--border);color:var(--ink);font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;gap:5px;transition:background .12s}
 html[data-theme="dark"] .cvExportBtn{background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.10);color:#e3e3e3}
@@ -936,17 +931,73 @@ html[data-theme="dark"] .aiSendBtn{background:#e3e3e3;color:#111}
 .aiPlusBtn{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2)}
 .aiPlusBtn:hover{background:var(--bg-hover);color:var(--ink)}
 
-/* Responsive mobile */
+/* Responsive tablet & mobile (placed LAST so source order always wins!) */
+@media(max-width:1024px){
+  body.canvasOpen .canvasResizer{display:none}
+  .canvasPane{position:fixed;inset:0;width:100%!important;max-width:100%!important;min-width:0;border-left:0;padding:0;z-index:115;background:var(--bg-side)}
+  .cvSheet{border-radius:0;border:0;box-shadow:none;height:100%}
+  .cvTitleInput{max-width:180px}
+}
 @media(max-width:768px){
-  .pillBtn .lbl{display:none}
-  .side{width:100%;border-right:0}
-  .main{display:none}
+  html,body{width:100%;overflow-x:hidden}
+  .side{width:100%;border-right:0;padding-top:env(safe-area-inset-top)}
+  .sideTop{padding:8px 10px;height:56px;gap:6px}
+  .main{display:none;width:100%;min-width:0}
   body.chatting .side{display:none}
   body.chatting .main{display:flex}
+  .head{height:auto;min-height:56px;padding:calc(6px + env(safe-area-inset-top)) 6px 6px 6px;gap:6px}
   .backBtn{display:inline-flex}
-  .bubble{max-width:86%}
-  .bubble.wide{max-width:92%}
-  .msgs{padding:10px 10px 14px}
+  .head .iconBtn,.headTools .iconBtn{width:34px;height:34px}
+  .avatar.sm{width:36px;height:36px;font-size:14px}
+  .peerNameRow b{font-size:14.5px}
+  .peerSt{font-size:11.5px}
+  .aiTools{gap:2px;margin-right:0}
+  .pillBtn{width:34px;height:34px;padding:0;justify-content:center;border-radius:50%}
+  .pillBtn .lbl{display:none}
+  .connBadge{font-size:10.5px;padding:3px 7px}
+  .msgs{padding:10px 8px 14px}
+  .bubble{max-width:88%;font-size:14.5px}
+  .bubble.wide{max-width:94%}
+  .bubble .msgimg{max-width:100%;max-height:280px}
+  .canvasCard{gap:8px;padding:9px 10px}
+  .ccIcon{width:34px;height:34px}
+  .ccOpen{padding:0 10px;height:28px;font-size:11.5px}
+  .composerDock{padding:4px 8px calc(8px + env(safe-area-inset-bottom))}
+  .composerBar{gap:6px}
+  .composerPill textarea,.searchWrap input,.chatSearch input,.field{font-size:16px}
+  .composerPill.aiMode{padding:8px 10px 7px;border-radius:20px}
+  .composerPill.aiMode textarea{font-size:16px;padding:2px 4px 4px}
+  .aiCompRow{gap:4px}
+  .aiCanvasToggle{height:30px;padding:0 9px;font-size:12.5px}
+  .aiModelBtn{height:30px;padding:0 8px;font-size:12.5px}
+  .sendBtn{width:42px;height:42px}
+  .toolsPopover{right:0;left:0;width:auto;bottom:56px}
+  .toolsGrid{grid-template-columns:repeat(4,1fr)!important;gap:5px}
+  .toolCard{padding:8px 4px;font-size:11px}
+  .emojiBar button{width:32px;height:32px;font-size:18px}
+  .threadDrawer{position:fixed;top:calc(58px + env(safe-area-inset-top));left:8px;right:8px;width:auto;max-height:68dvh}
+  .msgActions{position:static;opacity:1;pointer-events:auto;transform:none;box-shadow:none;background:transparent;border:0;padding:2px 0 0;justify-content:flex-end}
+  .msgRow.theirs .msgActions{justify-content:flex-start}
+  .msgActions button{height:24px;padding:0 7px;font-size:11px;background:rgba(var(--accent-rgb),0.08);color:var(--ink-2)}
+  /* Clean 2-row Canvas header on phones so NOTHING gets clipped! */
+  .cvHead{height:auto;flex-wrap:wrap;padding:calc(8px + env(safe-area-inset-top)) 10px 8px 12px;gap:6px 8px}
+  .cvDocMeta{flex:1 1 calc(100% - 120px);min-width:0;order:1}
+  .cvTitleInput{max-width:100%;font-size:14px;padding:3px 4px}
+  .cvActionsRow{order:2;gap:2px}
+  #cvUndoBtn,#cvRedoBtn,#cvShareBtn,#cvFullBtn{display:none}
+  .cvTabs{order:3;width:100%;justify-content:stretch;padding:3px}
+  .cvTabs .cvTab{flex:1;justify-content:center;height:30px;font-size:12.5px}
+  .cvExportBtn{height:30px;padding:0 9px;font-size:12px}
+  .cvMenu{right:0;min-width:185px}
+  .cvPreviewStage.mobile{padding:0}
+  .cvPreviewStage.mobile .cvFrameWrap{width:100%;height:100%;max-height:none;border-radius:0;border:0;box-shadow:none}
+  .ceGutter{width:38px;font-size:12px;padding:12px 6px 12px 2px}
+  .ceStage{left:38px}
+  .ceHighlight,.ceInput{font-size:12px;padding:12px 10px}
+  .cvConsoleDrawer{height:150px}
+  .scrollDownBtn{right:12px;bottom:10px;width:38px;height:38px}
+  .popover{left:0;max-width:calc(100vw - 20px)}
+  .cvSideToggle{display:none!important}
 }
 </style>
 </head>
