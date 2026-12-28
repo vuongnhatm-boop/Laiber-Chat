@@ -931,6 +931,38 @@ html[data-theme="dark"] .aiSendBtn{background:#e3e3e3;color:#111}
 .aiPlusBtn{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2)}
 .aiPlusBtn:hover{background:var(--bg-hover);color:var(--ink)}
 
+/* Friends button & modal */
+.frBtnWrap{position:relative;flex-shrink:0}
+.frBadge{display:none;position:absolute;top:2px;right:2px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--danger);color:#fff;font-size:10px;font-weight:700;align-items:center;justify-content:center;border:2px solid var(--bg-side);pointer-events:none}
+.frBadge.show{display:inline-flex}
+.frModal{display:none;position:fixed;inset:0;background:rgba(8,14,22,0.58);backdrop-filter:blur(4px);z-index:120;align-items:center;justify-content:center;padding:16px}
+.frModal.show{display:flex}
+.frCard{width:min(440px,100%);max-height:min(620px,88dvh);background:var(--bg-side);color:var(--ink);border:1px solid var(--border);border-radius:20px;box-shadow:var(--popover-shadow);display:flex;flex-direction:column;overflow:hidden;animation:popIn .16s ease-out}
+.frHead{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px;border-bottom:1px solid var(--border)}
+.frHead h3{font-size:16px;font-weight:700}
+.frTabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bg-input);padding:4px;border-radius:12px;margin:12px 16px 8px;flex-shrink:0}
+.frTab{height:36px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ink-2);display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .14s,color .14s}
+.frTab.on{background:var(--bg-side);color:var(--accent);box-shadow:0 1px 4px rgba(15,23,42,0.10)}
+.frTab .miniDot{display:none;min-width:17px;height:17px;padding:0 5px;border-radius:99px;background:var(--danger);color:#fff;font-size:10.5px;font-weight:700;align-items:center;justify-content:center}
+.frTab .miniDot.show{display:inline-flex}
+.frSearchBox{padding:0 16px 10px;flex-shrink:0}
+.frSearchBox input{width:100%;height:40px;padding:0 14px;border:1.5px solid var(--border);border-radius:999px;background:var(--bg-input);color:var(--ink);font-size:14px;outline:none}
+.frSearchBox input:focus{background:var(--bg-side);border-color:var(--accent)}
+.frBody{flex:1;overflow-y:auto;padding:4px 12px 16px;display:flex;flex-direction:column;gap:4px}
+.frSecLabel{font-size:11.5px;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:0.04em;padding:10px 6px 4px}
+.frRow{display:flex;align-items:center;gap:10px;padding:8px 8px;border-radius:12px;transition:background .12s}
+.frRow:hover{background:var(--bg-hover)}
+.frInfo{flex:1;min-width:0}
+.frInfo b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frInfo small{display:block;font-size:12px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frActs{display:inline-flex;align-items:center;gap:5px;flex-shrink:0}
+.frAct{height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:600;background:var(--accent);color:#fff;white-space:nowrap;transition:background .12s}
+.frAct:hover{background:var(--accent-hover)}
+.frAct.sec{background:var(--bg-input);color:var(--ink);border:1px solid var(--border)}
+.frAct.sec:hover{background:var(--bg-hover)}
+.frAct.danger{background:var(--danger-soft);color:var(--danger)}
+.frEmpty{padding:26px 14px;text-align:center;color:var(--ink-2);font-size:13.5px;line-height:1.5}
+
 /* Responsive tablet & mobile (placed LAST so source order always wins!) */
 @media(max-width:1024px){
   body.canvasOpen .canvasResizer{display:none}
@@ -1058,6 +1090,12 @@ html[data-theme="dark"] .aiSendBtn{background:#e3e3e3;color:#111}
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
+        <div class="frBtnWrap">
+          <button type="button" class="iconBtn" id="friendsBtn" title="Kết bạn & Lời mời" aria-label="Kết bạn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+          </button>
+          <span class="frBadge" id="friendBadge">0</span>
+        </div>
       </div>
       <div class="users" id="users"></div>
     </aside>
@@ -1066,7 +1104,7 @@ html[data-theme="dark"] .aiSendBtn{background:#e3e3e3;color:#111}
       <div class="dropHint" id="dropHint">Thả ảnh hoặc tệp vào đây để gửi</div>
       <div class="placeholder" id="placeholder">
         <div class="placeholderPill">Chọn một cuộc trò chuyện để bắt đầu</div>
-        <div class="placeholderSub">Nhắn với <b>@laiber</b> để trò chuyện cùng trợ lý AI, hoặc chọn bạn bè trong danh sách.</div>
+        <div class="placeholderSub">Nhắn với tài khoản hỗ trợ có tích xanh, hoặc bấm biểu tượng <b>Thêm bạn</b> phía trên để kết bạn và nhắn tin.</div>
       </div>
       <div id="chatView">
         <header class="head">
@@ -1301,6 +1339,24 @@ html[data-theme="dark"] .aiSendBtn{background:#e3e3e3;color:#111}
   </div>
 </div>
 
+<div class="frModal" id="friendsModal" role="dialog" aria-label="Bạn bè và kết bạn">
+  <div class="frCard">
+    <div class="frHead">
+      <h3>Bạn bè</h3>
+      <button type="button" class="iconBtn" id="friendsClose" aria-label="Đóng">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="frTabs">
+      <button type="button" class="frTab on" data-frtab="search">Tìm bạn</button>
+      <button type="button" class="frTab" data-frtab="list">Lời mời &amp; Bạn bè <span class="miniDot" id="frTabDot">0</span></button>
+    </div>
+    <div class="frSearchBox" id="frSearchBox">
+      <input id="frSearchInput" placeholder="Nhập @username hoặc tên (tối thiểu 2 ký tự)…" autocomplete="off">
+    </div>
+    <div class="frBody" id="frBody"><div class="frEmpty">Nhập tên đăng nhập hoặc tên hiển thị để tìm và gửi lời mời kết bạn.</div></div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status"></div>
 <div class="modal" id="previewModal" role="dialog" aria-label="Xem trước">
   <div class="modalBar">
@@ -1347,8 +1403,9 @@ var SVG_MOON='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke
 var SVG_PIN='<svg class="pinIcon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M16 3l5 5-2 2-3-1-4 4 1 5-2 2-4-5-4 4-1-1 4-4-5-4 2-2 5 1 4-4-1-3 2-2z"/></svg>';
 
 function hashId(u){var s=String(u.username||u.id||"0"),h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h}
-function avatarStyle(u){return u.username==="laiber"?"background:#e8f3fd":("background:"+GRADIENTS[hashId(u)%GRADIENTS.length])}
-function avatarInner(u){return u.username==="laiber"?'<img src="'+LAIBER_AVATAR+'" alt="Laiber">':esc(initials(u.display_name))}
+function isStaff(u){return !!(u&&(u.is_staff||/^laiberstaff|^staff1$/i.test(u.username||"")))}
+function avatarStyle(u){return isStaff(u)?"background:#e8f3fd":("background:"+GRADIENTS[hashId(u)%GRADIENTS.length])}
+function avatarInner(u){return isStaff(u)?'<img src="'+LAIBER_AVATAR+'" alt="'+esc(u.display_name||"Staff")+'">':esc(initials(u.display_name))}
 function setAvatar(el,u){el.setAttribute("style",avatarStyle(u));el.innerHTML=avatarInner(u)}
 function fmtTime(ts){var d=new Date(ts);return d.toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})}
 function cleanPreviewText(t){
@@ -1438,7 +1495,7 @@ function enterApp(user){
   $("myHandle").textContent="@"+user.username;
   setAvatar($("myAvatar"),user);
   $("users").innerHTML='<div class="skelRow"><div class="skelCirc"></div><div class="skelLines"><div class="skelLine s"></div><div class="skelLine"></div></div></div>'.repeat(4);
-  loadUsers();connectWs();setConn();schedulePoll();
+  loadUsers();loadFriends();connectWs();setConn();schedulePoll();
 }
 function schedulePoll(){
   clearInterval(pollTimer);
@@ -1458,15 +1515,21 @@ function connectWs(){
     if(data.type==="ping"){try{ws.send(JSON.stringify({type:"pong"}))}catch(e){}return}
     if(data.type==="typing"&&peer&&data.from_id===peer.id){
       showPeerTyping(true);
-      if(peer.username==="laiber")showAiThinking(true);
+      if(isStaff(peer))showAiThinking(true);
       clearTimeout(typingTimer);typingTimer=setTimeout(function(){showPeerTyping(false)},3500);
+      return;
+    }
+    if(data.type==="friend_request"||data.type==="friend_accepted"){
+      loadFriends();loadUsers(true);
+      if(data.type==="friend_request")toast((data.from_name||"Ai đó")+" vừa gửi lời mời kết bạn");
+      else toast((data.by_name||"Bạn bè")+" đã chấp nhận kết bạn!");
       return;
     }
     if(data.type==="message"||data.type==="read"){
       clearTimeout(usersLoadTimer);usersLoadTimer=setTimeout(function(){loadUsers(true)},450);
       var m=data.message||{};
       if(data.type==="message"&&peer&&(m.sender_id===peer.id||m.receiver_id===peer.id)&&m.id){
-        var isAiPeer=peer.username==="laiber";
+        var isAiPeer=isStaff(peer);
         if(isAiPeer&&m.thread_id&&activeThreadId!=="default"&&m.thread_id!==activeThreadId)return;
         if(m.sender_id===peer.id&&isAiPeer&&!/^⏳ Mình nhận rồi/.test(m.text||"")){
           showAiThinking(false);showPeerTyping(false);
@@ -1517,9 +1580,9 @@ function renderUsers(){
   $("searchClear").classList.toggle("show",!!q);
   var list=usersCache.filter(function(u){return !q||u.display_name.toLowerCase().includes(q)||u.username.toLowerCase().includes(q)})
     .sort(function(a,b){return ((pinned[b.id]?1:0)-(pinned[a.id]?1:0))||((b.last_msg_id||0)-(a.last_msg_id||0))});
-  if(!list.length){$("users").innerHTML='<div class="empty">Không tìm thấy cuộc trò chuyện nào.</div>';return}
+  if(!list.length){$("users").innerHTML='<div class="empty">Chưa có bạn bè nào.<br>Bấm nút <b>Thêm bạn</b> phía trên để tìm <b>@username</b> và kết bạn nhé!</div>';return}
   $("users").innerHTML=list.map(function(u){
-    var isAi=u.username==="laiber";
+    var isAi=isStaff(u);
     var prev=u.last_text?cleanPreviewText(u.last_text):(isAi?"Trợ lý AI · sẵn sàng hỗ trợ":"@"+u.username);
     var unreadTxt=u.unread>99?"99+":String(u.unread||"");
     return '<button type="button" class="user'+(peer&&peer.id===u.id?" on":"")+'" data-id="'+u.id+'">'
@@ -1793,11 +1856,11 @@ $("cvVpToggle").onclick=function(){
 var canvasModeOn=false,aiModelName="Laiber",aiBusy=false;
 var SVG_UP='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
 function syncCanvasModeUi(){
-  var isAi=peer&&peer.username==="laiber";
+  var isAi=peer&&isStaff(peer);
   $("composerPill").classList.toggle("aiMode",!!isAi);
   $("composer").classList.toggle("aiActive",!!isAi);
   $("aiCanvasToggle").classList.toggle("on",canvasModeOn);
-  if(isAi)$("text").placeholder=canvasModeOn?"Hãy cùng nhau viết hoặc xây dựng":"Hỏi Laiber…";
+  if(isAi)$("text").placeholder=canvasModeOn?"Hãy cùng nhau viết hoặc xây dựng":"Nhắn với "+((peer&&peer.display_name)||"Laiber")+"…";
   else $("text").placeholder="Tin nhắn";
 }
 $("aiPlusBtn").onclick=function(e){e.stopPropagation();$("toolsPopover").classList.toggle("show")};
@@ -1827,7 +1890,7 @@ $("aiSendBtn").onclick=function(){
 };
 
 /* AI Threads (New Chat & History) */
-function cacheKey(){return peer?(peer.id+(peer.username==="laiber"?":"+activeThreadId:"")):""}
+function cacheKey(){return peer?(peer.id+(isStaff(peer)?":"+activeThreadId:"")):""}
 function fmtShortDate(ts){
   if(!ts)return"";var d=new Date(ts),n=new Date();
   if(d.toDateString()===n.toDateString())return fmtTime(ts);
@@ -1913,7 +1976,7 @@ function cacheCurrent(){
 function openChat(u){
   if(peer&&(peer.id!==u.id))cacheCurrent();
   peer=u;lastId=0;firstId=0;hasMore=false;readUpTo=0;replyTo=null;
-  var isAi=u.username==="laiber";
+  var isAi=isStaff(u);
   if(isAi){try{activeThreadId=localStorage.getItem("lc_ai_thread")||"default"}catch(e){activeThreadId="default"}}
   else{activeThreadId="default";closeCanvasPane()}
   $("aiTools").classList.toggle("show",isAi);
@@ -1948,7 +2011,7 @@ function openChat(u){
 function showPeerTyping(on){
   if(!peer)return;
   var el=$("peerStatus");
-  if(on){el.className="peerSt typing";el.textContent=peer.username==="laiber"?"đang trả lời…":"đang nhập…"}
+  if(on){el.className="peerSt typing";el.textContent=isStaff(peer)?"đang trả lời…":"đang nhập…"}
   else updatePeerStatus();
 }
 function updatePeerStatus(){
@@ -1956,7 +2019,7 @@ function updatePeerStatus(){
   var fresh=usersCache.find(function(u){return u.id===peer.id});
   if(fresh)peer.online=fresh.online;
   var el=$("peerStatus");
-  if(peer.username==="laiber"){el.className="peerSt online";el.textContent="Trợ lý AI · @laiber"}
+  if(isStaff(peer)){el.className="peerSt online";el.textContent="Hỗ trợ chính thức · @"+peer.username}
   else if(peer.online){el.className="peerSt online";el.textContent="đang hoạt động"}
   else{el.className="peerSt";el.textContent="ngoại tuyến"}
 }
@@ -1974,8 +2037,8 @@ function renderAiWelcome(){
   var w=document.createElement("div");
   w.className="aiWelcome";
   w.innerHTML='<div class="avatar lg" style="background:#e8f3fd"><img src="'+LAIBER_AVATAR+'" alt="Laiber"></div>'
-    +'<h2>Laiber AI '+SVG_VERIFIED+'</h2>'
-    +'<p>Mình là trợ lý AI của Laiber Chat. Bạn có thể hỏi đáp, nhờ tính toán, gửi ảnh, viết code hoặc tạo Canvas xem thử trực tiếp.</p>'
+    +'<h2>'+esc(peer?peer.display_name:"Laiber")+' '+SVG_VERIFIED+'</h2>'
+    +'<p>Tài khoản hỗ trợ chính thức của Laiber Chat. Bạn có thể hỏi đáp, gửi ảnh, gửi code hoặc bật chế độ Canvas để xem trước trực tiếp.</p>'
     +'<div class="chipGrid">'
       +'<button type="button" class="chip" data-prompt="Chào Laiber, bạn có thể giúp gì cho mình?">Chào Laiber</button>'
       +'<button type="button" class="chip" data-prompt="Bây giờ là mấy giờ rồi?">Mấy giờ rồi?</button>'
@@ -2308,8 +2371,8 @@ function appendBubble(m,prepend){
   var actions='<div class="msgActions">'
     +'<button type="button" data-act="reply">Trả lời</button>'
     +(rawText?'<button type="button" data-act="copy">Copy</button>':"")
-    +(!mine&&peer&&peer.username==="laiber"&&rawText.length>120?'<button type="button" data-act="doccanvas">Canvas</button>':"")
-    +(mine&&peer&&peer.username==="laiber"&&rawText?'<button type="button" data-act="retry">Hỏi lại</button>':"")
+    +(!mine&&peer&&isStaff(peer)&&rawText.length>120?'<button type="button" data-act="doccanvas">Canvas</button>':"")
+    +(mine&&peer&&isStaff(peer)&&rawText?'<button type="button" data-act="retry">Hỏi lại</button>':"")
     +'</div>';
 
   var meta='<div class="bMeta"><span class="tm">'+fmtTime(m.created_at)+'</span></div>';
@@ -2347,7 +2410,7 @@ async function loadMessages(silent){
   try{
     var inner=$("msgsInner");
     var initial=!lastId&&!inner.querySelector(".msgRow");
-    var tq=(peer.username==="laiber")?("&thread_id="+encodeURIComponent(activeThreadId)):"";
+    var tq=(isStaff(peer))?("&thread_id="+encodeURIComponent(activeThreadId)):"";
     var data=await api("/api/messages?with="+curPeerId+"&after="+lastId+"&limit="+(initial?70:100)+tq);
     if(!peer||peer.id!==curPeerId)return;
     if(initial){inner.innerHTML=""}
@@ -2366,14 +2429,14 @@ async function loadMessages(silent){
       var dup=m.client_id&&inner.querySelector('[data-client-id="'+m.client_id+'"]');
       if(dup){dup.dataset.id=m.id;if(dup.dataset.state==="sending"||dup.dataset.state==="failed"){dup.dataset.state="sent";statusText(dup)}return}
       if(inner.querySelector('[data-id="'+m.id+'"]'))return;
-      if(m.sender_id===curPeerId&&peer.username==="laiber"&&!/^⏳ Mình nhận rồi/.test(m.text||"")){showAiThinking(false);showPeerTyping(false)}
+      if(m.sender_id===curPeerId&&isStaff(peer)&&!/^⏳ Mình nhận rồi/.test(m.text||"")){showAiThinking(false);showPeerTyping(false)}
       removeAiWelcome();
       appendBubble(m);added=true;
     });
     if(data.read_up_to)readUpTo=Math.max(readUpTo,data.read_up_to);
     markSeen();
     if(added)refreshLayout();
-    if(initial&&!data.messages.length&&peer.username==="laiber")renderAiWelcome();
+    if(initial&&!data.messages.length&&isStaff(peer))renderAiWelcome();
     cacheCurrent();
     if(data.messages.length){
       if(nearBottom||!silent){scrollBottom(false);$("newMsgBtn").classList.remove("show","hasNew")}
@@ -2387,7 +2450,7 @@ async function loadOlder(){
   var box=$("msgs"),inner=$("msgsInner"),oldH=box.scrollHeight,oldTop=box.scrollTop,btn=$("loadOlder");
   if(btn)btn.textContent="Đang tải…";
   try{
-    var tq=(peer.username==="laiber")?("&thread_id="+encodeURIComponent(activeThreadId)):"";
+    var tq=(isStaff(peer))?("&thread_id="+encodeURIComponent(activeThreadId)):"";
     var data=await api("/api/messages?with="+peer.id+"&before="+firstId+"&limit=70"+tq);
     hasMore=!!data.has_more;
     var nodes=data.messages.filter(function(m){return !inner.querySelector('[data-id="'+m.id+'"]')});
@@ -2429,7 +2492,7 @@ function queueSend(row){
   if(row.dataset.state==="sending"&&row.dataset.queued)return;
   row.dataset.state="sending";row.dataset.queued="1";statusText(row);
   var toId=Number(row.dataset.to);
-  var isAiPeer=peer&&peer.id===toId&&peer.username==="laiber";
+  var isAiPeer=peer&&peer.id===toId&&isStaff(peer);
   if(isAiPeer){showAiThinking(true);showPeerTyping(true)}
   sendQueue=sendQueue.then(async function(){
     row.dataset.queued="";
@@ -2598,6 +2661,121 @@ if(window.visualViewport){
   var setVvh=function(){document.documentElement.style.setProperty("--vvh",window.visualViewport.height+"px")};
   window.visualViewport.addEventListener("resize",setVvh);setVvh();
 }
+/* Friends System UI */
+var frTab="search",frData={incoming:[],outgoing:[],friends:[]},frTimer=null;
+function updateFriendBadges(){
+  var n=(frData.incoming||[]).length;
+  var b=$("friendBadge"),d=$("frTabDot");
+  if(b){b.textContent=n>9?"9+":String(n);b.classList.toggle("show",n>0)}
+  if(d){d.textContent=n>9?"9+":String(n);d.classList.toggle("show",n>0)}
+}
+async function loadFriends(){
+  try{
+    var data=await api("/api/friends");
+    frData={incoming:data.incoming||[],outgoing:data.outgoing||[],friends:data.friends||[]};
+    updateFriendBadges();
+    if($("friendsModal").classList.contains("show")&&frTab==="list")renderFriendList();
+  }catch(e){}
+}
+function renderFriendAvatar(u){
+  return '<div class="avatar sm" style="'+avatarStyle(u)+'">'+avatarInner(u)+(u.online?'<span class="dot"></span>':"")+'</div>';
+}
+function renderFriendList(){
+  var box=$("frBody"),html="";
+  if(frData.incoming.length){
+    html+='<div class="frSecLabel">Lời mời nhận được ('+frData.incoming.length+')</div>';
+    frData.incoming.forEach(function(u){
+      html+='<div class="frRow">'+renderFriendAvatar(u)+'<div class="frInfo"><b>'+esc(u.display_name)+'</b><small>@'+esc(u.username)+'</small></div>'
+        +'<div class="frActs"><button type="button" class="frAct" data-fr-accept="'+u.id+'">Chấp nhận</button><button type="button" class="frAct sec" data-fr-reject="'+u.id+'">Từ chối</button></div></div>';
+    });
+  }
+  if(frData.outgoing.length){
+    html+='<div class="frSecLabel">Đã gửi lời mời ('+frData.outgoing.length+')</div>';
+    frData.outgoing.forEach(function(u){
+      html+='<div class="frRow">'+renderFriendAvatar(u)+'<div class="frInfo"><b>'+esc(u.display_name)+'</b><small>@'+esc(u.username)+'</small></div>'
+        +'<div class="frActs"><button type="button" class="frAct sec" data-fr-reject="'+u.id+'">Huỷ</button></div></div>';
+    });
+  }
+  if(frData.friends.length){
+    html+='<div class="frSecLabel">Bạn bè ('+frData.friends.length+')</div>';
+    frData.friends.forEach(function(u){
+      html+='<div class="frRow">'+renderFriendAvatar(u)+'<div class="frInfo"><b>'+esc(u.display_name)+'</b><small>@'+esc(u.username)+(u.online?" · đang hoạt động":"")+'</small></div>'
+        +'<div class="frActs"><button type="button" class="frAct" data-fr-chat="'+u.id+'">Nhắn</button><button type="button" class="frAct danger" data-fr-unfriend="'+u.id+'">Huỷ kết bạn</button></div></div>';
+    });
+  }
+  if(!html)html='<div class="frEmpty">Chưa có bạn bè hay lời mời nào.<br>Chuyển sang tab <b>Tìm bạn</b> để kết bạn nhé!</div>';
+  box.innerHTML=html;
+}
+async function runFriendSearch(){
+  var q=$("frSearchInput").value.trim(),box=$("frBody");
+  if(q.replace(/^@+/,"").length<2){box.innerHTML='<div class="frEmpty">Nhập ít nhất 2 ký tự (@username hoặc tên hiển thị).</div>';return}
+  box.innerHTML='<div class="frEmpty">Đang tìm…</div>';
+  try{
+    var data=await api("/api/friends/search?q="+encodeURIComponent(q));
+    var list=data.users||[];
+    if(!list.length){box.innerHTML='<div class="frEmpty">Không tìm thấy người dùng phù hợp.</div>';return}
+    box.innerHTML=list.map(function(u){
+      var act="";
+      if(u.rel==="friend")act='<button type="button" class="frAct" data-fr-chat="'+u.id+'">Nhắn tin</button>';
+      else if(u.rel==="outgoing")act='<button type="button" class="frAct sec" data-fr-reject="'+u.id+'">Huỷ lời mời</button>';
+      else if(u.rel==="incoming")act='<button type="button" class="frAct" data-fr-accept="'+u.id+'">Chấp nhận</button>';
+      else act='<button type="button" class="frAct" data-fr-add="'+u.id+'">Kết bạn</button>';
+      return '<div class="frRow">'+renderFriendAvatar(u)+'<div class="frInfo"><b>'+esc(u.display_name)+'</b><small>@'+esc(u.username)+(u.online?" · đang hoạt động":"")+'</small></div><div class="frActs">'+act+'</div></div>';
+    }).join("");
+  }catch(e){box.innerHTML='<div class="frEmpty">'+esc(e.message)+'</div>'}
+}
+function setFrTab(tab){
+  frTab=tab;
+  Array.prototype.forEach.call(document.querySelectorAll(".frTab"),function(b){b.classList.toggle("on",b.dataset.frtab===tab)});
+  $("frSearchBox").style.display=tab==="search"?"block":"none";
+  if(tab==="search")runFriendSearch();
+  else{loadFriends();renderFriendList()}
+}
+$("friendsBtn").onclick=function(){$("friendsModal").classList.add("show");setFrTab(frData.incoming.length?"list":"search");if(frTab==="search")setTimeout(function(){$("frSearchInput").focus()},50)};
+$("friendsClose").onclick=function(){$("friendsModal").classList.remove("show")};
+$("friendsModal").addEventListener("click",function(e){if(e.target===$("friendsModal"))$("friendsClose").click()});
+Array.prototype.forEach.call(document.querySelectorAll(".frTab"),function(b){b.onclick=function(){setFrTab(b.dataset.frtab)}});
+$("frSearchInput").addEventListener("input",function(){clearTimeout(frTimer);frTimer=setTimeout(runFriendSearch,250)});
+$("frBody").addEventListener("click",async function(e){
+  var add=e.target.closest("[data-fr-add]");
+  if(add){
+    add.disabled=true;
+    try{var r=await api("/api/friends/request",{method:"POST",body:JSON.stringify({user_id:Number(add.dataset.frAdd)})});toast(r.status==="accepted"?"Đã trở thành bạn bè!":"Đã gửi lời mời kết bạn");await loadFriends();await loadUsers(true);if(frTab==="search")runFriendSearch()}
+    catch(err){toast(err.message);add.disabled=false}
+    return;
+  }
+  var acc=e.target.closest("[data-fr-accept]");
+  if(acc){
+    acc.disabled=true;
+    try{await api("/api/friends/accept",{method:"POST",body:JSON.stringify({user_id:Number(acc.dataset.frAccept)})});toast("Đã chấp nhận kết bạn!");await loadFriends();await loadUsers(true);if(frTab==="search")runFriendSearch()}
+    catch(err){toast(err.message);acc.disabled=false}
+    return;
+  }
+  var rej=e.target.closest("[data-fr-reject]");
+  if(rej){
+    rej.disabled=true;
+    try{await api("/api/friends/reject",{method:"POST",body:JSON.stringify({user_id:Number(rej.dataset.frReject)})});toast("Đã xoá lời mời");await loadFriends();if(frTab==="search")runFriendSearch()}
+    catch(err){toast(err.message);rej.disabled=false}
+    return;
+  }
+  var unf=e.target.closest("[data-fr-unfriend]");
+  if(unf){
+    unf.disabled=true;
+    try{await api("/api/friends?user_id="+encodeURIComponent(unf.dataset.frUnfriend),{method:"DELETE"});toast("Đã huỷ kết bạn");await loadFriends();await loadUsers(true)}
+    catch(err){toast(err.message);unf.disabled=false}
+    return;
+  }
+  var ch=e.target.closest("[data-fr-chat]");
+  if(ch){
+    var uid=Number(ch.dataset.frChat);
+    $("friendsModal").classList.remove("show");
+    await loadUsers(true);
+    var u=usersCache.find(function(x){return x.id===uid});
+    if(u)openChat(u);
+  }
+});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")$("friendsClose").click()});
+
 (async function(){try{var data=await api("/api/me");enterApp(data.user)}catch(e){}})();
 </script>
 </body>
@@ -2634,6 +2812,36 @@ async function mapMessageThread(env,messageId,threadId,userId,titleHint){
   }else{
     await env.DB.prepare("UPDATE ai_threads SET updated_at=? WHERE id=? AND user_id=?").bind(now,threadId,userId).run();
   }
+}
+
+function isStaffUsername(username, env) {
+  const u = String(username || "").trim().toLowerCase();
+  const configured = String((env && env.STAFF_USERNAME) || "staff1").trim().toLowerCase();
+  return !!(u && (u === configured || u === "staff1" || u === "laiberstaff1" || /^laiberstaff\d*$/.test(u)));
+}
+let socialTablesReady = false;
+async function ensureSocialTables(env) {
+  if (socialTablesReady) return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS friendships (user_a INTEGER NOT NULL, user_b INTEGER NOT NULL, status TEXT NOT NULL, requester_id INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (user_a, user_b))"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_friendships_a ON friendships(user_a, status)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_friendships_b ON friendships(user_b, status)"),
+    env.DB.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE username='laiber')"),
+    env.DB.prepare("DELETE FROM users WHERE username='laiber'")
+  ]);
+  socialTablesReady = true;
+}
+function friendPair(a, b) {
+  const x = Number(a), y = Number(b);
+  return x < y ? [x, y] : [y, x];
+}
+async function canChat(env, userA, userB) {
+  if (!userA || !userB) return false;
+  if (isStaffUsername(userA.username, env) || isStaffUsername(userB.username, env)) return true;
+  await ensureSocialTables(env);
+  const [a, b] = friendPair(userA.id, userB.id);
+  const row = await env.DB.prepare("SELECT 1 AS ok FROM friendships WHERE user_a=? AND user_b=? AND status='accepted'").bind(a, b).first();
+  return !!row;
 }
 
 async function loadBotHistory(env, botId, customerId, beforeMessageId, limit = 12, threadId = null) {
@@ -3033,7 +3241,7 @@ export default {
         return json({ error: "Quá nhiều yêu cầu, chờ một phút" }, 429);
       await touch(env, me.id);
 
-      if (path === "/api/me") return json({ user: me });
+      if (path === "/api/me") return json({ user: { ...me, is_staff: isStaffUsername(me.username, env) } });
 
       if (path === "/api/logout" && request.method === "POST") {
         const token = cookieToken(request);
@@ -3042,17 +3250,166 @@ export default {
       }
 
       if (path === "/api/users") {
+        await ensureSocialTables(env);
+        const now = Date.now();
+        const meIsStaff = isStaffUsername(me.username, env);
+        let rows;
+        if (meIsStaff) {
+          rows = await env.DB.prepare(`
+            SELECT u.id,u.username,u.display_name,u.last_seen,
+              (SELECT text FROM messages m WHERE (m.sender_id=u.id AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=u.id) ORDER BY m.id DESC LIMIT 1) AS last_text,
+              (SELECT MAX(id) FROM messages m WHERE (m.sender_id=u.id AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=u.id)) AS last_msg_id,
+              (SELECT MAX(created_at) FROM messages m WHERE (m.sender_id=u.id AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=u.id)) AS last_at,
+              (SELECT COUNT(*) FROM messages m WHERE m.sender_id=u.id AND m.receiver_id=? AND m.read_at IS NULL) AS unread
+            FROM users u WHERE u.id<>? AND u.username<>'laiber'
+            ORDER BY COALESCE(last_msg_id,0) DESC, u.display_name ASC LIMIT 200
+          `).bind(me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id).all();
+        } else {
+          rows = await env.DB.prepare(`
+            SELECT u.id,u.username,u.display_name,u.last_seen,
+              (SELECT text FROM messages m WHERE (m.sender_id=u.id AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=u.id) ORDER BY m.id DESC LIMIT 1) AS last_text,
+              (SELECT MAX(id) FROM messages m WHERE (m.sender_id=u.id AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=u.id)) AS last_msg_id,
+              (SELECT MAX(created_at) FROM messages m WHERE (m.sender_id=u.id AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=u.id)) AS last_at,
+              (SELECT COUNT(*) FROM messages m WHERE m.sender_id=u.id AND m.receiver_id=? AND m.read_at IS NULL) AS unread,
+              EXISTS(SELECT 1 FROM friendships f WHERE f.user_a=CASE WHEN u.id<? THEN u.id ELSE ? END AND f.user_b=CASE WHEN u.id<? THEN ? ELSE u.id END AND f.status='accepted') AS is_friend
+            FROM users u WHERE u.id<>? AND u.username<>'laiber'
+            ORDER BY COALESCE(last_msg_id,0) DESC, u.display_name ASC LIMIT 200
+          `).bind(me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id).all();
+        }
+        const list = (rows.results || [])
+          .filter(u => meIsStaff || isStaffUsername(u.username, env) || !!u.is_friend)
+          .map(u => ({
+            id: u.id,
+            username: u.username,
+            display_name: u.display_name,
+            last_seen: u.last_seen,
+            last_text: u.last_text,
+            last_msg_id: u.last_msg_id,
+            last_at: u.last_at,
+            unread: u.unread,
+            online: now - u.last_seen < 45000,
+            is_staff: isStaffUsername(u.username, env)
+          }))
+          .sort((a, b) => ((b.is_staff ? 1 : 0) - (a.is_staff ? 1 : 0)) || ((b.last_msg_id || 0) - (a.last_msg_id || 0)) || String(a.display_name || "").localeCompare(String(b.display_name || "")));
+        return json({ users: list });
+      }
+
+      if (path === "/api/friends" && request.method === "GET") {
+        await ensureSocialTables(env);
         const now = Date.now();
         const rows = await env.DB.prepare(`
-          SELECT u.id,u.username,u.display_name,u.last_seen,
-            (SELECT text FROM messages m WHERE (m.sender_id=u.id AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=u.id) ORDER BY m.id DESC LIMIT 1) AS last_text,
-            (SELECT MAX(id) FROM messages m WHERE (m.sender_id=u.id AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=u.id)) AS last_msg_id,
-            (SELECT MAX(created_at) FROM messages m WHERE (m.sender_id=u.id AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=u.id)) AS last_at,
-            (SELECT COUNT(*) FROM messages m WHERE m.sender_id=u.id AND m.receiver_id=? AND m.read_at IS NULL) AS unread
-          FROM users u WHERE u.id<>?
-          ORDER BY COALESCE(last_msg_id,0) DESC, u.display_name ASC LIMIT 200
-        `).bind(me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id).all();
-        return json({ users: rows.results.map(u => ({ ...u, online: now - u.last_seen < 45000 })) });
+          SELECT f.user_a, f.user_b, f.status, f.requester_id, f.created_at, f.updated_at,
+            u.id, u.username, u.display_name, u.last_seen
+          FROM friendships f
+          JOIN users u ON u.id = CASE WHEN f.user_a=? THEN f.user_b ELSE f.user_a END
+          WHERE (f.user_a=? OR f.user_b=?) AND u.username<>'laiber'
+          ORDER BY f.updated_at DESC LIMIT 200
+        `).bind(me.id, me.id, me.id).all();
+        const incoming = [], outgoing = [], friends = [];
+        for (const r of (rows.results || [])) {
+          const item = {
+            id: r.id,
+            username: r.username,
+            display_name: r.display_name,
+            online: now - r.last_seen < 45000,
+            is_staff: isStaffUsername(r.username, env),
+            created_at: r.created_at
+          };
+          if (r.status === "accepted") friends.push(item);
+          else if (r.requester_id === me.id) outgoing.push(item);
+          else incoming.push(item);
+        }
+        return json({ ok: true, incoming, outgoing, friends });
+      }
+
+      if (path === "/api/friends/search" && request.method === "GET") {
+        await ensureSocialTables(env);
+        const q = String(url.searchParams.get("q") || "").trim().toLowerCase().replace(/^@+/, "");
+        if (q.length < 2) return json({ ok: true, users: [] });
+        const like = "%" + q + "%";
+        const now = Date.now();
+        const rows = await env.DB.prepare(`
+          SELECT u.id, u.username, u.display_name, u.last_seen,
+            f.status AS f_status, f.requester_id AS f_req
+          FROM users u
+          LEFT JOIN friendships f ON f.user_a=CASE WHEN u.id<? THEN u.id ELSE ? END AND f.user_b=CASE WHEN u.id<? THEN ? ELSE u.id END
+          WHERE u.id<>? AND u.username<>'laiber'
+            AND (LOWER(u.username) LIKE ? OR LOWER(u.display_name) LIKE ?)
+          ORDER BY u.display_name ASC LIMIT 15
+        `).bind(me.id, me.id, me.id, me.id, me.id, like, like).all();
+        const users = (rows.results || [])
+          .filter(u => !isStaffUsername(u.username, env))
+          .map(u => {
+            let rel = "none";
+            if (u.f_status === "accepted") rel = "friend";
+            else if (u.f_status === "pending") rel = u.f_req === me.id ? "outgoing" : "incoming";
+            return { id: u.id, username: u.username, display_name: u.display_name, online: now - u.last_seen < 45000, rel };
+          });
+        return json({ ok: true, users });
+      }
+
+      if (path === "/api/friends/request" && request.method === "POST") {
+        await ensureSocialTables(env);
+        const b = await body(request);
+        let target = null;
+        if (b.user_id) {
+          target = await env.DB.prepare("SELECT id,username,display_name FROM users WHERE id=?").bind(parseInt(b.user_id, 10)).first();
+        } else if (b.username) {
+          const uname = String(b.username).trim().toLowerCase().replace(/^@+/, "");
+          target = await env.DB.prepare("SELECT id,username,display_name FROM users WHERE LOWER(username)=?").bind(uname).first();
+        }
+        if (!target || target.username === "laiber") return json({ error: "Không tìm thấy người dùng" }, 404);
+        if (target.id === me.id) return json({ error: "Không thể tự kết bạn với chính mình" }, 400);
+        if (isStaffUsername(target.username, env)) return json({ error: "Tài khoản hỗ trợ không cần kết bạn, bạn có thể nhắn trực tiếp." }, 400);
+        const [a, bId] = friendPair(me.id, target.id);
+        const now = Date.now();
+        const existing = await env.DB.prepare("SELECT status, requester_id FROM friendships WHERE user_a=? AND user_b=?").bind(a, bId).first();
+        if (existing) {
+          if (existing.status === "accepted") return json({ ok: true, status: "accepted" });
+          if (existing.requester_id !== me.id) {
+            await env.DB.prepare("UPDATE friendships SET status='accepted', updated_at=? WHERE user_a=? AND user_b=?").bind(now, a, bId).run();
+            await notifyUser(env, target.id, { type: "friend_accepted", by_id: me.id, by_name: me.display_name }).catch(() => {});
+            await notifyUser(env, me.id, { type: "friend_accepted", by_id: target.id, by_name: target.display_name }).catch(() => {});
+            return json({ ok: true, status: "accepted" });
+          }
+          return json({ ok: true, status: "pending" });
+        }
+        await env.DB.prepare("INSERT INTO friendships(user_a,user_b,status,requester_id,created_at,updated_at) VALUES(?,?,'pending',?,?,?)")
+          .bind(a, bId, me.id, now, now).run();
+        await notifyUser(env, target.id, { type: "friend_request", from_id: me.id, from_name: me.display_name }).catch(() => {});
+        return json({ ok: true, status: "pending" });
+      }
+
+      if (path === "/api/friends/accept" && request.method === "POST") {
+        await ensureSocialTables(env);
+        const b = await body(request);
+        const uid = parseInt(b.user_id || "0", 10);
+        if (!uid || uid === me.id) return json({ error: "Người dùng không hợp lệ" }, 400);
+        const [a, bId] = friendPair(me.id, uid);
+        const r = await env.DB.prepare("UPDATE friendships SET status='accepted', updated_at=? WHERE user_a=? AND user_b=? AND status='pending' AND requester_id<>?")
+          .bind(Date.now(), a, bId, me.id).run();
+        if (!r.meta?.changes) return json({ error: "Không tìm thấy lời mời kết bạn" }, 404);
+        await notifyUser(env, uid, { type: "friend_accepted", by_id: me.id, by_name: me.display_name }).catch(() => {});
+        return json({ ok: true, status: "accepted" });
+      }
+
+      if (path === "/api/friends/reject" && request.method === "POST") {
+        await ensureSocialTables(env);
+        const b = await body(request);
+        const uid = parseInt(b.user_id || "0", 10);
+        if (!uid || uid === me.id) return json({ error: "Người dùng không hợp lệ" }, 400);
+        const [a, bId] = friendPair(me.id, uid);
+        await env.DB.prepare("DELETE FROM friendships WHERE user_a=? AND user_b=? AND status='pending'").bind(a, bId).run();
+        return json({ ok: true });
+      }
+
+      if (path === "/api/friends" && request.method === "DELETE") {
+        await ensureSocialTables(env);
+        const uid = parseInt(url.searchParams.get("user_id") || "0", 10);
+        if (!uid || uid === me.id) return json({ error: "Người dùng không hợp lệ" }, 400);
+        const [a, bId] = friendPair(me.id, uid);
+        await env.DB.prepare("DELETE FROM friendships WHERE user_a=? AND user_b=? AND status='accepted'").bind(a, bId).run();
+        return json({ ok: true });
       }
 
       if (path === "/api/image" && request.method === "GET") {
@@ -3090,23 +3447,26 @@ export default {
       if (path === "/api/typing" && request.method === "POST") {
         const b=await body(request);const to=parseInt(b.to,10);
         if(!to||to===me.id)return json({error:"Người nhận không hợp lệ"},400);
+        const tp=await env.DB.prepare("SELECT id,username FROM users WHERE id=?").bind(to).first();
+        if(!tp||tp.username==="laiber"||!(await canChat(env,me,tp)))return json({error:"Không thể gửi trạng thái"},403);
         await notifyUser(env,to,{type:"typing",from_id:me.id,at:Date.now()});
         return json({ok:true});
       }
       if (path === "/api/ai/threads" && request.method === "GET") {
         await ensureAiTables(env);
-        const laiberUser = await env.DB.prepare("SELECT id FROM users WHERE username='laiber'").first();
+        const allUsers = await env.DB.prepare("SELECT id,username FROM users WHERE username<>'laiber'").all();
+        const staffRow = (allUsers.results || []).find(u => isStaffUsername(u.username, env));
         const threads = await env.DB.prepare(
           `SELECT t.id, t.title, t.created_at, t.updated_at,
              (SELECT COUNT(*) FROM ai_thread_map tm WHERE tm.thread_id = t.id) AS msg_count
            FROM ai_threads t WHERE t.user_id=? ORDER BY t.updated_at DESC LIMIT 80`
         ).bind(me.id).all();
         let defaultCount = 0;
-        if (laiberUser) {
+        if (staffRow) {
           const dc = await env.DB.prepare(
             `SELECT COUNT(*) AS c FROM messages m LEFT JOIN ai_thread_map tm ON tm.message_id=m.id
              WHERE tm.message_id IS NULL AND ((m.sender_id=? AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=?))`
-          ).bind(me.id, laiberUser.id, laiberUser.id, me.id).first();
+          ).bind(me.id, staffRow.id, staffRow.id, me.id).first();
           defaultCount = dc ? dc.c : 0;
         }
         return json({ ok: true, threads: threads.results || [], default_count: defaultCount });
@@ -3149,6 +3509,10 @@ export default {
         const limit = Math.min(100,Math.max(1,parseInt(url.searchParams.get("limit") || "70", 10)||70));
         const rawThread = url.searchParams.get("thread_id");
         if (!withId) return json({ error: "Thiếu người nhận" }, 400);
+        const withPeer = await env.DB.prepare("SELECT id,username FROM users WHERE id=?").bind(withId).first();
+        if (!withPeer || withPeer.username === "laiber" || !(await canChat(env, me, withPeer))) {
+          return json({ error: "Cần kết bạn trước khi xem tin nhắn" }, 403);
+        }
         await ensureImageTable(env);await ensureFileTables(env);await ensureIndexes(env);
         let threadJoin = "", threadWhere = "", threadBind = [];
         if (rawThread !== null && rawThread !== "") {
@@ -3216,8 +3580,9 @@ export default {
         if(attachment&&!text)text="📎 "+attachment.name;
         if (!text) return json({ error: "Tin nhắn trống" }, 400);
         const peer = await env.DB.prepare("SELECT id,username FROM users WHERE id=?").bind(to).first();
-        if (!peer) return json({ error: "Không tìm thấy người dùng" }, 404);
-        const supportPeer=(peer.username==="laiber"||peer.username===String(env.STAFF_USERNAME||"staff1").toLowerCase());
+        if (!peer || peer.username === "laiber") return json({ error: "Không tìm thấy người dùng" }, 404);
+        if (!(await canChat(env, me, peer))) return json({ error: "Hai bạn chưa kết bạn. Hãy gửi lời mời kết bạn trước nhé." }, 403);
+        const supportPeer = isStaffUsername(peer.username, env);
         if(supportPeer){
           const adm=await queueAdmission(env,me.id);
           if(!adm.ok)return json({error:adm.error,retry_after_seconds:adm.retry_after_seconds},429,{"Retry-After":String(adm.retry_after_seconds)});
@@ -3250,54 +3615,16 @@ export default {
             .bind(res.meta.last_row_id, imageMime, imageBytes, imageWidth, imageHeight, imageBytes.length, nowMs).run();
         }
         if(attachment)await storeFile(env,res.meta.last_row_id,attachment,nowMs);
-        await notifyMessage(env,{id:res.meta.last_row_id,sender_id:me.id,receiver_id:to,text,created_at:nowMs,client_id:clientId,has_image:imageBytes?1:0,has_file:attachment?1:0,file_name:attachment?attachment.name:null,file_mime:attachment?attachment.mime:null,file_size:attachment?attachment.bytes.length:null});
-        let queueInfo=null;
-        if(supportPeer&&me.username!=="laiber"){
-          queueInfo=await enqueueJob(env,res.meta.last_row_id,me.id,to,text,!!imageBytes,!!attachment,nowMs);
+        const reqThreadId = (supportPeer && !isStaffUsername(me.username, env)) ? validThreadId(b.thread_id) : null;
+        if (reqThreadId) {
+          await ensureAiTables(env);
+          const ownT = await env.DB.prepare("SELECT id FROM ai_threads WHERE id=? AND user_id=?").bind(reqThreadId, me.id).first();
+          if (ownT) await mapMessageThread(env, res.meta.last_row_id, reqThreadId, me.id, text);
         }
-        if (peer.username === "laiber" && me.username !== "laiber") {
-          const reqThreadId = validThreadId(b.thread_id);
-          if (reqThreadId) {
-            await ensureAiTables(env);
-            const ownT = await env.DB.prepare("SELECT id FROM ai_threads WHERE id=? AND user_id=?").bind(reqThreadId, me.id).first();
-            if (ownT) await mapMessageThread(env, res.meta.last_row_id, reqThreadId, me.id, text);
-          }
-          await env.DB.prepare("UPDATE users SET last_seen=? WHERE id=?").bind(Date.now(), to).run();
-          await notifyUser(env, me.id, { type: "typing", from_id: to, thread_id: reqThreadId, at: Date.now() }).catch(() => {});
-          if(queueInfo&&queueInfo.lane==="heavy"){
-            // Heavy work: acknowledge immediately with queue status, process in background.
-            const statusText="⏳ Mình nhận rồi, việc này cần xử lý kỹ hơn nên mình đưa vào hàng đợi nền (vị trí "+queueInfo.queue_position+"). Xong mình nhắn ngay tại đây nhé.";
-            const stTime=Date.now()+1;
-            const st=await env.DB.prepare("INSERT INTO messages(sender_id,receiver_id,text,created_at,client_id) VALUES(?,?,?,?,?)")
-              .bind(to,me.id,statusText,stTime,"job_status_"+res.meta.last_row_id).run();
-            if (reqThreadId) await mapMessageThread(env, st.meta.last_row_id, reqThreadId, me.id, null);
-            await notifyMessage(env,{id:st.meta.last_row_id,sender_id:to,receiver_id:me.id,text:statusText,created_at:stTime,thread_id:reqThreadId,has_image:0});
-            const drain=drainBotQueue(env,to).catch(()=>{});
-            if(ctx&&ctx.waitUntil)ctx.waitUntil(drain);else await drain;
-          }else{
-            // Fast lane: answer inline with conversation context; claim lock still prevents duplicates.
-            const claimed=await claimJobs(env,to,"laiber-bot",1,res.meta.last_row_id);
-            if(claimed.length){
-              const hist=await loadBotHistory(env,to,me.id,res.meta.last_row_id,12,reqThreadId);
-              const imgInfo=(imageBytes&&env.GEMINI_API_KEY)?{mime:imageMime,data:b64(imageBytes)}:null;
-              let reply;
-              if(attachment&&!env.GEMINI_API_KEY){
-                reply="Mình nhận được file **"+attachment.name+"** 📎\n\nHiện mình đang ở chế độ cơ bản nên chưa đọc được nội dung file trực tiếp. Bạn dán nội dung hoặc mô tả yêu cầu nhé!";
-              }else if(imageBytes&&text==="📷 Ảnh"&&!env.GEMINI_API_KEY){
-                reply="Mình nhận được ảnh rồi 📷\n\nHiện mình đang ở chế độ cơ bản nên chưa xem trực tiếp được ảnh. Bạn mô tả thêm điều bạn muốn hỏi nhé!";
-              }else{
-                const basePrompt=attachment?(text+"\n[Người dùng đính kèm file: "+attachment.name+"]"):text;
-                const promptText=b.canvas_mode?(basePrompt+"\n[Chế độ Canvas: hãy trả về khối ```canvas HTML/CSS/JS hoàn chỉnh để xem trước trực tiếp.]"):basePrompt;
-                reply=await laiberReply(env,promptText,me.display_name,hist,imgInfo);
-              }
-              const replyTime=Date.now()+1;
-              const botRes=await env.DB.prepare("INSERT INTO messages(sender_id,receiver_id,text,created_at,client_id) VALUES(?,?,?,?,?)")
-                .bind(to, me.id, reply, replyTime,"job_"+res.meta.last_row_id).run();
-              if (reqThreadId) await mapMessageThread(env, botRes.meta.last_row_id, reqThreadId, me.id, null);
-              await notifyMessage(env,{id:botRes.meta.last_row_id,sender_id:to,receiver_id:me.id,text:reply,created_at:replyTime,thread_id:reqThreadId,has_image:0});
-              await finishJob(env,to,res.meta.last_row_id,"laiber-bot");
-            }
-          }
+        await notifyMessage(env,{id:res.meta.last_row_id,sender_id:me.id,receiver_id:to,text,created_at:nowMs,client_id:clientId,thread_id:reqThreadId,has_image:imageBytes?1:0,has_file:attachment?1:0,file_name:attachment?attachment.name:null,file_mime:attachment?attachment.mime:null,file_size:attachment?attachment.bytes.length:null});
+        let queueInfo=null;
+        if(supportPeer&&!isStaffUsername(me.username, env)){
+          queueInfo=await enqueueJob(env,res.meta.last_row_id,me.id,to,text,!!imageBytes,!!attachment,nowMs);
         }
         return json({ ok: true, id: res.meta.last_row_id, created_at: nowMs, queue:queueInfo });
       }
