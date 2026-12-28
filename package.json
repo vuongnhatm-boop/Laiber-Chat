@@ -1,0 +1,1 @@
+{"name":"laiber-chat","private":true,"scripts":{"check":"node --check worker.js && node --check staff-client/laiber-staff.mjs","deploy":"wrangler deploy","dev":"wrangler dev"},"type":"module","version":"1.0.0"}

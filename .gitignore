@@ -1,0 +1,15 @@
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+.wrangler/
+node_modules/
+*.log
+staff-client.zip
+qa-*.png
+laiber-avatar.webp
+token.json
+*.token
+*.secret

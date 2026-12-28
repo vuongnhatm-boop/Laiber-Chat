@@ -1,0 +1,19 @@
+name = "laiber-chat"
+main = "worker.js"
+compatibility_date = "2026-12-28"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "laiber-chat"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[[durable_objects.bindings]]
+name = "REALTIME"
+class_name = "RealtimeInbox"
+
+[[migrations]]
+tag = "v1-realtime-inbox"
+new_sqlite_classes = ["RealtimeInbox"]
+
+# Secrets are set with `wrangler secret put`, never committed:
+# GEMINI_API_KEY, STAFF_API_TOKEN, STAFF_USERNAME

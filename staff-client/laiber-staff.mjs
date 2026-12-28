@@ -1,0 +1,214 @@
+#!/usr/bin/env node
+// Laiber Chat staff client — không chứa mật khẩu/token.
+// Node >= 18. Long-poll chạy ngay không cần cài thêm.
+// WebSocket (tuỳ chọn, nhanh nhất): npm i ws  rồi chạy lệnh listen-ws.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import readline from "node:readline";
+import crypto from "node:crypto";
+
+const BASE = process.env.LAIBER_CHAT_BASE || "https://laiber-chat.laiber-connect.workers.dev";
+const TOKEN_FILE = process.env.LAIBER_STAFF_TOKEN_FILE ||
+  path.join(os.homedir(), ".config", "laiber-chat-staff", "token.json");
+
+function saveToken(data) {
+  fs.mkdirSync(path.dirname(TOKEN_FILE), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(TOKEN_FILE, JSON.stringify(data), { mode: 0o600 });
+  try { fs.chmodSync(TOKEN_FILE, 0o600); } catch {}
+}
+function loadToken() {
+  if (process.env.LAIBER_STAFF_TOKEN) return process.env.LAIBER_STAFF_TOKEN;
+  try { return JSON.parse(fs.readFileSync(TOKEN_FILE, "utf8")).access_token || null; }
+  catch { return null; }
+}
+function ask(question, hidden = false) {
+  return new Promise((resolve) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
+    if (hidden) {
+      const onData = () => { process.stderr.write("\r\x1b[K" + question); };
+      process.stdin.on("data", onData);
+      rl.question(question, (a) => { process.stdin.off("data", onData); rl.close(); process.stderr.write("\n"); resolve(a); });
+    } else rl.question(question, (a) => { rl.close(); resolve(a); });
+  });
+}
+async function api(pathname, { method = "GET", body, token, timeoutMs = 70000 } = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  const res = await fetch(BASE + pathname, {
+    method, headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const text = await res.text();
+  let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${data.error || text.slice(0, 200)}`);
+  return data;
+}
+function needToken() {
+  const t = loadToken();
+  if (!t) { console.error("Chưa có token. Chạy: node laiber-staff.mjs login"); process.exit(2); }
+  return t;
+}
+const clientId = () => "staff-" + crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+
+async function login() {
+  const username = process.env.LAIBER_STAFF_USERNAME || (await ask("Username staff: ")).trim();
+  const password = process.env.LAIBER_STAFF_PASSWORD || await ask("Password (không hiện rõ): ", true);
+  const data = await api("/api/staff/login", { method: "POST", body: { username, password } });
+  saveToken({ access_token: data.access_token, user: data.user, saved_at: new Date().toISOString() });
+  console.log(JSON.stringify({ ok: true, user: data.user, token_file: TOKEN_FILE, note: "Token đã lưu secret local chmod 600, không in ra màn hình." }));
+}
+async function unread(after = 0) {
+  // poll/unread/history trả MỌI tin khách id>after, kể cả đã xem (read=1).
+  return api(`/api/staff/unread?after=${after}&limit=50`, { token: needToken() });
+}
+async function history(after = 0) {
+  return api(`/api/staff/history?after=${after}&limit=50`, { token: needToken() });
+}
+async function unanswered(after = 0) {
+  // Chỉ tin khách chưa có tin staff trả lời sau đó (kể cả đã xem).
+  return api(`/api/staff/unanswered?after=${after}&limit=50`, { token: needToken() });
+}
+const CURSOR_FILE = process.env.LAIBER_STAFF_CURSOR_FILE ||
+  path.join(path.dirname(TOKEN_FILE), "cursor.json");
+function loadCursor() {
+  if (process.env.LAIBER_STAFF_AFTER) return Number(process.env.LAIBER_STAFF_AFTER) || 0;
+  try { return Number(JSON.parse(fs.readFileSync(CURSOR_FILE, "utf8")).after) || 0; } catch { return 0; }
+}
+function saveCursor(after) {
+  try { fs.mkdirSync(path.dirname(CURSOR_FILE), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(CURSOR_FILE, JSON.stringify({ after }), { mode: 0o600 }); } catch {}
+}
+async function listen() {
+  const token = needToken();
+  let after = loadCursor();
+  console.error(`Long-poll ${BASE} after=${after} — Ctrl+C để dừng. Mỗi tin khách id>after in 1 dòng JSON (kể cả đã xem); cursor tự lưu, chạy lại không phát lại tin cũ.`);
+  for (;;) {
+    try {
+      const data = await api(`/api/staff/poll?after=${after}&wait=25&limit=50`, { token, timeoutMs: 40000 });
+      for (const m of data.messages || []) { console.log(JSON.stringify(m)); after = Math.max(after, m.id); }
+      if (data.next_after) after = Math.max(after, data.next_after);
+      saveCursor(after);
+    } catch (e) {
+      console.error("poll lỗi:", e.message, "— thử lại sau 3s");
+      await new Promise(r => setTimeout(r, 3000));
+    }
+  }
+}
+async function listenWs() {
+  let WebSocket;
+  try { ({ default: WebSocket } = await import("ws")); }
+  catch { console.error("Chưa có gói ws. Chạy: npm i ws  — hoặc dùng lệnh listen (long-poll, không cần cài)."); process.exit(2); }
+  const token = needToken();
+  const url = BASE.replace(/^http/, "ws") + "/api/staff/ws";
+  const connect = () => {
+    const ws = new WebSocket(url, { headers: { Authorization: "Bearer " + token } });
+    ws.on("open", () => console.error("WebSocket đã kết nối:", url));
+    ws.on("message", (buf) => {
+      const s = buf.toString();
+      try { const e = JSON.parse(s); if (e.type === "ping") ws.send(JSON.stringify({ type: "pong" })); } catch {}
+      console.log(s);
+    });
+    ws.on("close", (code) => { console.error("WS đóng", code, "— nối lại sau 3s"); setTimeout(connect, 3000); });
+    ws.on("error", (e) => console.error("WS lỗi:", e.message));
+  };
+  connect();
+}
+const MIME={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mp3:"audio/mpeg",wav:"audio/wav",ogg:"audio/ogg",pdf:"application/pdf",zip:"application/zip",txt:"text/plain",md:"text/markdown",html:"text/html",css:"text/css",js:"text/javascript",json:"application/json",csv:"text/csv",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"};
+async function reply(toUsername, text, filePath, asImage=false) {
+  const body = { to_username: toUsername, text: text || "", client_id: clientId() };
+  if (filePath) {
+    const buf = fs.readFileSync(filePath);
+    if (asImage) {
+      if (buf.length > 1.5 * 1024 * 1024) throw new Error("Ảnh >1,5MB, nén trước (mục tiêu ≤650KB, tối đa 1280px).");
+      body.image = { data: buf.toString("base64") };
+      if (!body.text) body.text = "📷 Ảnh";
+    } else {
+      if (buf.length > 8 * 1024 * 1024) throw new Error("File >8MB.");
+      const name = filePath.split(/[\\/]/).pop();
+      body.attachment = { name, mime: MIME[name.split(".").pop().toLowerCase()] || "application/octet-stream", data: buf.toString("base64") };
+      if (!body.text) body.text = "📎 " + name;
+    }
+  }
+  console.log(JSON.stringify(await api("/api/staff/reply", { method: "POST", token: needToken(), body })));
+}
+async function download(kind, messageId, outPath) {
+  // Tải ảnh/file khách gửi cho staff bằng Bearer token (fy cấp quyền hỗ trợ khách).
+  // Server chỉ cho người gửi/nhận xem; người ngoài nhận 404.
+  const id = Number(messageId);
+  if (!Number.isInteger(id) || id <= 0) throw new Error("Cần message_id hợp lệ (lấy từ unanswered/listen).");
+  const res = await fetch(`${BASE}/api/${kind}?id=${id}`, {
+    headers: { Authorization: "Bearer " + needToken() },
+    signal: AbortSignal.timeout(70000),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const buf = Buffer.from(await res.arrayBuffer());
+  const type = res.headers.get("content-type") || "application/octet-stream";
+  let name = outPath;
+  if (!name) {
+    const disp = res.headers.get("content-disposition") || "";
+    const m = disp.match(/filename\*=UTF-8''([^;]+)/i);
+    if (m) { try { name = decodeURIComponent(m[1]); } catch {} }
+    if (!name) {
+      const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "application/pdf": "pdf" }[type] || "bin";
+      name = `laiber-${kind}-${id}.${ext}`;
+    }
+    name = path.basename(name);
+  }
+  fs.writeFileSync(name, buf);
+  console.log(JSON.stringify({ ok: true, kind, message_id: id, path: name, bytes: buf.length, type }));
+}
+const workerId=()=>process.env.LAIBER_STAFF_WORKER_ID||("worker-"+os.hostname()).slice(0,80);
+async function queue(){return api("/api/staff/queue?limit=50",{token:needToken()});}
+async function claim(limit=1){return api("/api/staff/claim",{method:"POST",token:needToken(),body:{worker_id:workerId(),limit:Number(limit)||1}});}
+async function jobAction(action,messageId){return api("/api/staff/"+action,{method:"POST",token:needToken(),body:{worker_id:workerId(),message_id:Number(messageId)}});}
+async function metrics(){return api("/api/staff/metrics",{token:needToken()});}
+async function revoke() {
+  console.log(JSON.stringify(await api("/api/staff/revoke", { method: "POST", token: needToken(), body: {} })));
+  try { fs.unlinkSync(TOKEN_FILE); } catch {}
+}
+
+const [cmd, a, b, ...rest] = process.argv.slice(2);
+try {
+  if (cmd === "login") await login();
+  else if (cmd === "test") console.log(JSON.stringify(await unread(Number(a) || 0)));
+  else if (cmd === "history") console.log(JSON.stringify(await history(Number(a) || 0)));
+  else if (cmd === "unanswered") console.log(JSON.stringify(await unanswered(Number(a) || 0)));
+  else if (cmd === "listen") await listen();
+  else if (cmd === "listen-ws") await listenWs();
+  else if (cmd === "reply") await reply(a, [b, ...rest].join(" "));
+  else if (cmd === "image") await reply(a, rest.join(" "), b, true);
+  else if (cmd === "file") await reply(a, rest.join(" "), b);
+  else if (cmd === "download-image") await download("image", a, b);
+  else if (cmd === "download-file") await download("file", a, b);
+  else if (cmd === "queue") console.log(JSON.stringify(await queue()));
+  else if (cmd === "claim") console.log(JSON.stringify(await claim(a)));
+  else if (cmd === "complete") console.log(JSON.stringify(await jobAction("complete",a)));
+  else if (cmd === "fail") console.log(JSON.stringify(await jobAction("fail",a)));
+  else if (cmd === "heartbeat") console.log(JSON.stringify(await jobAction("heartbeat",a)));
+  else if (cmd === "metrics") console.log(JSON.stringify(await metrics()));
+  else if (cmd === "revoke") await revoke();
+  else {
+    console.error(`Dùng:
+  node laiber-staff.mjs login                 # nhập username/password staff của mình, token lưu secret local
+  node laiber-staff.mjs test [after]          # mọi tin khách id>after, kể cả đã xem
+  node laiber-staff.mjs history [after]       # như test, tên rõ nghĩa lịch sử
+  node laiber-staff.mjs unanswered [after]    # chỉ tin chưa được staff trả lời
+  node laiber-staff.mjs listen                # long-poll realtime (không cần cài thêm)
+  node laiber-staff.mjs listen-ws             # WebSocket (cần: npm i ws)
+  node laiber-staff.mjs reply <username> <nội dung>
+  node laiber-staff.mjs image <username> <đường-dẫn-ảnh> [caption]
+  node laiber-staff.mjs file <username> <đường-dẫn-file> [caption]  # mọi định dạng, tối đa 8MB
+  node laiber-staff.mjs download-image <message_id> [đường-dẫn-ra]  # tải ảnh khách gửi cho staff
+  node laiber-staff.mjs download-file <message_id> [đường-dẫn-ra]   # tải file/PDF khách gửi cho staff
+  node laiber-staff.mjs queue                 # hàng đợi + metrics
+  node laiber-staff.mjs claim [số-job]        # nhận job song song, khóa theo message_id
+  node laiber-staff.mjs complete <message_id> # đánh dấu xong
+  node laiber-staff.mjs fail <message_id>     # trả job về hàng đợi
+  node laiber-staff.mjs heartbeat <message_id># gia hạn khóa 120s
+  node laiber-staff.mjs metrics               # độ trễ p50/p95 + số job
+  node laiber-staff.mjs revoke                # thu hồi token + xoá file local`);
+    process.exit(cmd ? 2 : 0);
+  }
+} catch (e) { console.error("Lỗi:", e.message); process.exit(1); }

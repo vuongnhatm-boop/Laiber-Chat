@@ -1,0 +1,71 @@
+# Gói kết nối staff Laiber Chat (dùng ngay)
+
+Live: https://laiber-chat.laiber-connect.workers.dev
+Cần: Node ≥ 18. Gói này **không chứa mật khẩu/token** — staff1 tự đăng nhập bằng tài khoản staff của mình.
+
+## 1) Đăng nhập lấy token (1 lần, hạn 30 ngày)
+```bash
+node laiber-staff.mjs login
+```
+Nhập username/password staff. Token lưu secret local tại `~/.config/laiber-chat-staff/token.json` (chmod 600), không in ra màn hình, không gửi qua chat.
+Hoặc đặt biến môi trường `LAIBER_STAFF_USERNAME` / `LAIBER_STAFF_PASSWORD` / `LAIBER_STAFF_TOKEN` trong secret store của mình.
+
+## 2) Kiểm tra + nghe tin mới realtime
+```bash
+node laiber-staff.mjs test     # mọi tin khách id>after, KỂ CẢ ĐÃ XEM (read=1)
+node laiber-staff.mjs unanswered # chỉ tin khách chưa được staff trả lời
+node laiber-staff.mjs listen   # long-poll: tin in ra ngay dạng JSON, cursor tự lưu không phát lại
+```
+Nhanh nhất bằng WebSocket (tuỳ chọn):
+```bash
+npm i ws
+node laiber-staff.mjs listen-ws
+```
+WS: `wss://laiber-chat.laiber-connect.workers.dev/api/staff/ws`, header `Authorization: Bearer <token>` (không để token trong URL). Event `{type:"message",message:{id,sender_id,sender_username,text,has_image,...}}`, `{type:"read"}`, `{type:"ready"}`; server ping thì client tự pong.
+
+## 3) Trả lời / gửi ảnh trực tiếp
+```bash
+node laiber-staff.mjs reply <username-khách> Xin chào, mình hỗ trợ bạn ngay đây
+node laiber-staff.mjs image <username-khách> ./anh.png Caption tuỳ chọn
+```
+Ảnh JPG/PNG/WebP/GIF ≤1,5MB; nên nén ≤650KB, tối đa 1280px. Mỗi lần gửi có `client_id` duy nhất chống trùng.
+Gửi file/PDF mọi định dạng phổ biến ≤8MB:
+```bash
+node laiber-staff.mjs file <username-khách> ./tai-lieu.pdf Caption tuỳ chọn
+```
+
+## 3b) Xem/tải ảnh + file/PDF khách gửi cho staff
+Tin trong `unanswered`/`listen` có `has_image`/`image_url` và `has_file`/`file_url`/`file_name`. Tải bằng token staff:
+```bash
+node laiber-staff.mjs download-image <message_id> [đường-dẫn-ra]
+node laiber-staff.mjs download-file <message_id> [đường-dẫn-ra]
+```
+Hoặc tự gọi `GET /api/image?id=<message_id>` / `GET /api/file?id=<message_id>` kèm header `Authorization: Bearer <token>` (không mở URL trần trên trình duyệt — thiếu header sẽ 401). Chỉ người gửi/nhận của tin xem được; tài khoản khác nhận 404.
+
+## 4) Thu hồi token
+```bash
+node laiber-staff.mjs revoke
+```
+
+## API gốc (nếu tự viết client khác)
+- `POST /api/staff/login` `{username,password}` → `{access_token, expires_in, user}`
+- `GET /api/staff/poll?after=<id_cuoi>&wait=25` (long-poll, trả ngay khi có tin) / `GET /api/staff/unread?after=` / `GET /api/staff/history?after=` — cả ba trả **mọi tin khách id>after bất kể đã xem**, mỗi tin có `read` (0/1) + `answered`/`unanswered`. Thêm `&from_username=<khách>` để lọc một khách.
+- `GET /api/staff/unanswered?after=` — chỉ tin khách chưa có tin staff trả lời sau đó (kể cả đã xem), dùng làm hàng đợi cần trả lời.
+- `POST /api/staff/reply` `{to_username, text, client_id, image:{data:base64}}` hoặc `attachment:{name,mime,data:base64}` (file/PDF ≤8MB)
+- `GET /api/image?id=<message_id>` / `GET /api/file?id=<message_id>` kèm `Authorization: Bearer <token>` — staff xem/tải ảnh/file khách gửi cho mình (chỉ người gửi/nhận, người ngoài 404)
+- `POST /api/staff/revoke`
+- Mọi request staff: header `Authorization: Bearer <token>`.
+- Giới hạn: 600 request/phút, 60 tin/phút, ảnh ≤1,5MB. Cloudflare free vẫn có trần tổng, thiết kế realtime này giảm request/ghi để gần như không chạm ở quy mô hiện tại.
+
+## Lưu ý an toàn
+- Không gửi token/mật khẩu qua chat thường; chỉ lưu trong secret local.
+- Token hết hạn/thu hồi thì chạy lại `login`.
+- Chỉ trả lời khách nhắn tới tài khoản staff; ảnh chỉ hai người trong cuộc trò chuyện xem được.
+
+
+## Hàng đợi chịu tải 50 khách cùng lúc (2026-12-28)
+- Tin khách gửi staff/@laiber tạo job bền vững trong D1 `support_jobs`, công bằng theo khách (tin cũ nhất của mỗi khách trước), ưu tiên tin gấp/câu cơ bản.
+- Worker song song claim bằng `POST /api/staff/claim {worker_id,limit}`; khóa nguyên tử theo `message_id`, lease 120 giây, `heartbeat` gia hạn, `fail` trả về hàng đợi (tối đa 3 lần), `complete` kết thúc. Trả lời kèm `reply_to_message_id` + `worker_id` để chống trả lời trùng; reply thường vẫn tự hoàn tất job cũ nhất của khách.
+- `GET /api/staff/queue`, `GET /api/staff/metrics`: số queued/processing/done/failed, chờ lâu nhất, p50/p95 thời gian chờ và xử lý trong 1 giờ.
+- Câu cơ bản tới @laiber trả ngay (fast lane); việc nặng/file/code/canvas nhận trạng thái vị trí hàng đợi rồi xử lý nền tối đa 8 job đồng thời trong mỗi isolate, khóa D1 chống trùng giữa các isolate.
+- Giới hạn: 20 job chờ/khách, 500 job chờ toàn hệ thống, 60 tin/phút/người gửi, staff API 600 req/phút, claim 300/phút. Quá giới hạn trả 429 + `Retry-After`.
