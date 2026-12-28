@@ -876,6 +876,66 @@ html[data-theme="dark"] .cvPreviewStage{background:#0a1017}
   .cvTitleInput{max-width:150px}
 }
 
+/* === EXACT GEMINI CANVAS OVERLAY === */
+.canvasPane{background:var(--bg-app);padding:8px 8px 8px 0;box-shadow:none}
+.cvSheet{flex:1;min-height:0;display:flex;flex-direction:column;background:#ffffff;border:1px solid var(--border);border-radius:20px;overflow:hidden;box-shadow:0 12px 36px rgba(15,23,42,0.08)}
+html[data-theme="dark"] .cvSheet{background:#1b1c1d;border-color:rgba(255,255,255,0.08);box-shadow:0 16px 48px rgba(0,0,0,0.45)}
+.cvHead{height:52px;padding:0 10px 0 16px;background:#f4f6f9;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-shrink:0}
+html[data-theme="dark"] .cvHead{background:#232426;border-bottom-color:rgba(255,255,255,0.07)}
+.cvDots{display:inline-flex;align-items:center;gap:3px;flex-shrink:0;margin-right:2px}
+.cvDots span{width:5px;height:5px;border-radius:50%;background:var(--ink-2)}
+.cvDots span:last-child{transform:translateY(-2px);width:4px;height:4px;opacity:0.7}
+.cvDots.gen span{background:var(--accent);animation:cvDotPulse 1s ease-in-out infinite}
+.cvDots.gen span:last-child{animation-delay:.2s}
+@keyframes cvDotPulse{0%,100%{opacity:0.35;transform:scale(0.85)}50%{opacity:1;transform:scale(1.25)}}
+.cvTitleInput{font-size:14.5px;font-weight:500;max-width:300px;color:var(--ink)}
+.cvExportWrap{position:relative;flex-shrink:0}
+.cvExportBtn{height:32px;padding:0 11px;border-radius:9px;background:rgba(15,23,42,0.07);border:1px solid var(--border);color:var(--ink);font-size:12.5px;font-weight:500;display:inline-flex;align-items:center;gap:5px;transition:background .12s}
+html[data-theme="dark"] .cvExportBtn{background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.10);color:#e3e3e3}
+.cvExportBtn:hover{background:rgba(15,23,42,0.12)}
+html[data-theme="dark"] .cvExportBtn:hover{background:rgba(255,255,255,0.14)}
+.cvMenu{display:none;position:absolute;top:38px;right:0;min-width:196px;background:var(--popover-bg);border-radius:14px;padding:6px;box-shadow:var(--popover-shadow);z-index:80;animation:popIn .12s ease-out}
+.cvMenu.show{display:block}
+.cvMenu button{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border-radius:9px;font-size:13px;font-weight:500;color:var(--ink);text-align:left}
+.cvMenu button:hover{background:var(--bg-hover)}
+.cvMenu button.on{color:var(--accent);background:var(--accent-soft)}
+.cvMenu hr{border:0;border-top:1px solid var(--border);margin:4px 0}
+.cvAmbient{display:none;position:absolute;inset:0;background:radial-gradient(circle at 22% 45%,rgba(120,120,128,0.18),transparent 52%),radial-gradient(circle at 75% 35%,rgba(160,160,170,0.16),transparent 55%),#181819;align-items:center;justify-content:center;flex-direction:column;gap:12px;color:#cbd5e1;font-size:14px;z-index:5}
+html[data-theme="light"] .cvAmbient{background:radial-gradient(circle at 25% 45%,rgba(51,144,236,0.10),transparent 55%),radial-gradient(circle at 75% 35%,rgba(148,163,184,0.16),transparent 55%),#f4f6f9;color:var(--ink-2)}
+.cvAmbient.show{display:flex}
+.cvSubBar{display:none!important}
+.cvQuickBar{display:none!important}
+.cvPaneMode-preview .cvPreviewStage{display:flex}
+.cvPaneMode-code .cvEditorWrap{display:block}
+
+/* === GEMINI 2-ROW FLOATING COMPOSER (when chatting with @laiber) === */
+.composerPill.aiMode{flex-direction:column;align-items:stretch;border-radius:24px;padding:10px 12px 8px;gap:6px;background:var(--bg-composer);border:1px solid var(--border);box-shadow:0 6px 26px rgba(15,23,42,0.10)}
+html[data-theme="dark"] .composerPill.aiMode{background:#1e1f20;border-color:rgba(255,255,255,0.10);box-shadow:0 10px 30px rgba(0,0,0,0.45)}
+.composerPill.aiMode textarea{width:100%;padding:4px 4px 6px;min-height:30px;max-height:160px;font-size:15px}
+.aiCompRow{display:none;align-items:center;gap:6px}
+.composerPill.aiMode .aiCompRow{display:flex}
+.composerPill.aiMode>.aiHide{display:none}
+.aiCanvasToggle{height:32px;padding:0 12px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--ink-2);background:transparent;border:1px solid transparent;transition:background .14s,color .14s,border-color .14s}
+.aiCanvasToggle:hover{background:var(--bg-hover);color:var(--ink)}
+.aiCanvasToggle.on{background:var(--accent-soft);color:var(--accent);border-color:rgba(var(--accent-rgb),0.32)}
+html[data-theme="dark"] .aiCanvasToggle.on{background:#2d3035;color:#e3e3e3;border-color:rgba(255,255,255,0.14)}
+.aiModelWrap{position:relative;margin-left:auto}
+.aiModelBtn{height:32px;padding:0 10px;border-radius:999px;font-size:13px;font-weight:500;color:var(--ink-2);display:inline-flex;align-items:center;gap:4px}
+.aiModelBtn:hover{background:var(--bg-hover);color:var(--ink)}
+.aiModelMenu{display:none;position:absolute;bottom:38px;right:0;min-width:170px;background:var(--popover-bg);border-radius:12px;padding:5px;box-shadow:var(--popover-shadow);z-index:40}
+.aiModelMenu.show{display:block}
+.aiModelMenu button{display:flex;align-items:center;justify-content:space-between;width:100%;padding:8px 10px;border-radius:8px;font-size:12.5px;color:var(--ink);text-align:left}
+.aiModelMenu button:hover{background:var(--bg-hover)}
+.aiModelMenu button.on{color:var(--accent);font-weight:600}
+.aiSendBtn{width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg-side);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;transition:transform .12s,opacity .15s}
+html[data-theme="dark"] .aiSendBtn{background:#e3e3e3;color:#111}
+.aiSendBtn:hover{opacity:0.88}
+.aiSendBtn:active{transform:scale(0.92)}
+.aiSendBtn .stopSq{width:10px;height:10px;border-radius:2px;background:currentColor}
+.composerBar.aiActive .sendBtn{display:none}
+.aiPlusBtn{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.aiPlusBtn:hover{background:var(--bg-hover);color:var(--ink)}
+
 /* Responsive mobile */
 @media(max-width:768px){
   .pillBtn .lbl{display:none}
@@ -1024,7 +1084,7 @@ html[data-theme="dark"] .cvPreviewStage{background:#0a1017}
             <div class="previewTray" id="previewTray" aria-label="Tệp sắp gửi"></div>
 
             <div class="toolsPopover" id="toolsPopover">
-              <div class="toolsGrid">
+              <div class="toolsGrid" style="grid-template-columns:repeat(4,1fr)"><button type="button" class="toolCard" id="popAttachBtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg><span>Đính kèm</span></button>
                 <button type="button" class="toolCard" id="codeBtn">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
                   <span>Code</span>
@@ -1050,16 +1110,39 @@ html[data-theme="dark"] .cvPreviewStage{background:#0a1017}
             </div>
 
             <form class="composerBar" id="composer">
-              <div class="composerPill">
-                <button type="button" class="iconBtn" id="attachBtn" aria-label="Đính kèm ảnh hoặc tệp" title="Đính kèm ảnh hoặc tệp">
+              <div class="composerPill" id="composerPill">
+                <button type="button" class="iconBtn aiHide" id="attachBtn" aria-label="Đính kèm ảnh hoặc tệp" title="Đính kèm ảnh hoặc tệp">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
                 </button>
                 <input id="imageInput" type="file" multiple hidden>
                 <textarea id="text" placeholder="Tin nhắn" maxlength="20000" rows="1"></textarea>
-                <span class="charCount" id="charCount">0/20000</span>
-                <button type="button" class="iconBtn" id="toolsBtn" aria-label="Công cụ & emoji" title="Code, Canvas, Markdown & Emoji">
+                <span class="charCount aiHide" id="charCount">0/20000</span>
+                <button type="button" class="iconBtn aiHide" id="toolsBtn" aria-label="Công cụ & emoji" title="Code, Canvas, Markdown & Emoji">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
                 </button>
+                <div class="aiCompRow" id="aiCompRow">
+                  <button type="button" class="aiPlusBtn" id="aiPlusBtn" title="Đính kèm / Công cụ" aria-label="Thêm">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  </button>
+                  <button type="button" class="aiCanvasToggle" id="aiCanvasToggle" title="Bật/tắt chế độ Canvas">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+                    <span>Canvas</span>
+                  </button>
+                  <div class="aiModelWrap">
+                    <button type="button" class="aiModelBtn" id="aiModelBtn">
+                      <span id="aiModelLabel">Laiber</span>
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </button>
+                    <div class="aiModelMenu" id="aiModelMenu">
+                      <button type="button" class="on" data-model="Laiber">Laiber (Tự động) ✓</button>
+                      <button type="button" data-model="Flash">Flash (Nhanh)</button>
+                      <button type="button" data-model="Pro">Pro (Sâu hơn)</button>
+                    </div>
+                  </div>
+                  <button type="button" class="aiSendBtn" id="aiSendBtn" title="Gửi">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                  </button>
+                </div>
               </div>
               <button type="submit" class="sendBtn" id="sendBtn" aria-label="Gửi tin nhắn" title="Gửi">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
@@ -1072,99 +1155,94 @@ html[data-theme="dark"] .cvPreviewStage{background:#0a1017}
 
     <div class="canvasResizer" id="canvasResizer" title="Kéo để chỉnh kích thước Canvas"></div>
 
-    <aside class="canvasPane" id="canvasPane" aria-label="Gemini Canvas Workspace">
-      <div class="cvHead">
-        <div class="cvDocMeta">
-          <div class="cvDocIcon" id="cvDocIcon">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+    <aside class="canvasPane" id="canvasPane" aria-label="Gemini Canvas">
+      <div class="cvSheet">
+        <div class="cvHead">
+          <div class="cvDocMeta">
+            <span class="cvDots" id="cvDots" aria-hidden="true"><span></span><span></span></span>
+            <input class="cvTitleInput" id="cvTitleInput" value="Canvas" aria-label="Tên Canvas" title="Bấm để đổi tên">
           </div>
-          <input class="cvTitleInput" id="cvTitleInput" value="Canvas" aria-label="Tên file Canvas" title="Bấm để đổi tên">
-          <select class="cvVerSel" id="cvVerSel" title="Phiên bản"><option value="0">v1</option></select>
-          <div class="cvHistBtns">
-            <button type="button" class="cvIconBtn" id="cvUndoBtn" title="Hoàn tác (Undo)" disabled>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+          <div class="cvActionsRow">
+            <button type="button" class="cvIconBtn" id="cvRunBtn" title="Tải lại / Chạy lại">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
             </button>
-            <button type="button" class="cvIconBtn" id="cvRedoBtn" title="Làm lại (Redo)" disabled>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+            <button type="button" class="cvIconBtn" id="cvUndoBtn" title="Hoàn tác" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+            </button>
+            <button type="button" class="cvIconBtn" id="cvRedoBtn" title="Làm lại" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+            </button>
+            <div class="cvExportWrap">
+              <button type="button" class="cvExportBtn" id="cvExportBtn" title="Xuất & Tuỳ chọn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span>Xuất</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="cvMenu" id="cvMenu">
+                <button type="button" class="cvTab on" data-cvtab="preview">👁 Xem Preview</button>
+                <button type="button" class="cvTab" data-cvtab="code">&lt;/&gt; Xem / sửa Code</button>
+                <button type="button" id="cvVpToggle">📱 Khung Mobile</button>
+                <button type="button" id="cvConsoleBtn">>_ Console <span class="cvErrDot" id="cvErrDot" style="margin-left:auto">0</span></button>
+                <hr>
+                <button type="button" id="cvCopyBtn">⧉ Copy code</button>
+                <button type="button" id="cvDownloadBtn">↓ Tải file</button>
+                <button type="button" id="cvNewTabBtn">↗ Mở tab mới</button>
+                <hr>
+                <button type="button" id="cvModeSwitch" style="display:none"></button>
+                <select class="cvVerSel" id="cvVerSel" style="width:100%;margin-top:2px" title="Phiên bản"><option value="0">v1</option></select>
+              </div>
+            </div>
+            <button type="button" class="cvIconBtn" id="cvShareBtn" title="Sao chép nhanh">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            </button>
+            <button type="button" class="cvIconBtn" id="cvFullBtn" title="Toàn màn hình">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+            </button>
+            <button type="button" class="cvIconBtn" id="cvCloseBtn" title="Đóng Canvas">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
           </div>
         </div>
 
-        <div class="cvTabs" role="tablist">
-          <button type="button" class="cvTab" data-cvtab="code">Code</button>
-          <button type="button" class="cvTab on" data-cvtab="preview">Preview</button>
+        <div class="cvSubBar" aria-hidden="true">
+          <span class="cvBadge" id="cvLangBadge">HTML</span>
+          <span id="cvLineInfo">0 dòng</span>
+          <label class="cvToggle"><input type="checkbox" id="cvAutoRun" checked> Tự chạy</label>
+          <span class="spacer"></span>
+          <div class="cvVpBtns" id="cvVpBtns"><button type="button" class="cvVpBtn on" data-vp="desktop">Desktop</button><button type="button" class="cvVpBtn" data-vp="mobile">Mobile</button></div>
         </div>
 
-        <div class="cvActionsRow">
-          <button type="button" class="cvIconBtn" id="cvConsoleBtn" title="Bật/tắt Console">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-            <span class="cvErrDot" id="cvErrDot">0</span>
-          </button>
-          <button type="button" class="cvIconBtn" id="cvCopyBtn" title="Sao chép code">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-          </button>
-          <button type="button" class="cvIconBtn" id="cvDownloadBtn" title="Tải file">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          </button>
-          <button type="button" class="cvIconBtn" id="cvNewTabBtn" title="Mở trong tab mới">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-          </button>
-          <button type="button" class="cvIconBtn" id="cvFullBtn" title="Toàn màn hình">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
-          </button>
-          <button type="button" class="cvIconBtn" id="cvCloseBtn" title="Đóng Canvas">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="cvSubBar">
-        <span class="cvBadge" id="cvLangBadge">HTML</span>
-        <span id="cvLineInfo">0 dòng</span>
-        <label class="cvToggle" title="Tự cập nhật Preview khi bạn sửa code">
-          <input type="checkbox" id="cvAutoRun" checked> Tự chạy
-        </label>
-        <span class="spacer"></span>
-        <div class="cvVpBtns" id="cvVpBtns" title="Kích thước xem trước">
-          <button type="button" class="cvVpBtn on" data-vp="desktop">Desktop</button>
-          <button type="button" class="cvVpBtn" data-vp="mobile">Mobile</button>
-        </div>
-        <button type="button" class="cvAct primary" id="cvRunBtn" title="Chạy lại preview">↻ Chạy</button>
-      </div>
-
-      <div class="cvBody cvPaneMode-preview" id="cvBody">
-        <div class="cvPreviewStage" id="cvPreviewStage">
-          <div class="cvFrameWrap">
-            <iframe class="cvFrame" id="cvFrame" sandbox="allow-scripts" title="Live Code Preview"></iframe>
+        <div class="cvBody cvPaneMode-preview" id="cvBody">
+          <div class="cvAmbient" id="cvAmbient">
+            <span class="aiSpinner" style="width:28px;height:28px"></span>
+            <span id="cvAmbientText">Đang xây dựng trong Canvas…</span>
           </div>
-          <div class="cvDocPaper" id="cvDocPaper"><div class="rich" id="cvDocRich"></div></div>
-        </div>
+          <div class="cvPreviewStage" id="cvPreviewStage">
+            <div class="cvFrameWrap">
+              <iframe class="cvFrame" id="cvFrame" sandbox="allow-scripts" title="Live Code Preview"></iframe>
+            </div>
+            <div class="cvDocPaper" id="cvDocPaper"><div class="rich" id="cvDocRich"></div></div>
+          </div>
 
-        <div class="cvEditorWrap">
-          <div class="ceGutter" id="ceGutter">1</div>
-          <div class="ceStage">
-            <pre class="ceHighlight" id="ceHighlight" aria-hidden="true"><code id="ceCode"></code></pre>
-            <textarea class="ceInput" id="cvEditor" spellcheck="false" wrap="off" aria-label="Trình sửa code có số dòng"></textarea>
+          <div class="cvEditorWrap">
+            <div class="ceGutter" id="ceGutter">1</div>
+            <div class="ceStage">
+              <pre class="ceHighlight" id="ceHighlight" aria-hidden="true"><code id="ceCode"></code></pre>
+              <textarea class="ceInput" id="cvEditor" spellcheck="false" wrap="off" aria-label="Trình sửa code"></textarea>
+            </div>
+          </div>
+
+          <div class="cvConsoleDrawer" id="cvConsoleDrawer">
+            <div class="cvConHead">
+              <span>CONSOLE</span>
+              <span class="spacer"></span>
+              <button type="button" id="cvConClear">Xoá log</button>
+              <button type="button" id="cvConClose">Ẩn</button>
+            </div>
+            <div class="cvConsole" id="cvConsole"><div class="logEmpty">Chưa có log hoặc lỗi nào.</div></div>
           </div>
         </div>
-
-        <div class="cvConsoleDrawer" id="cvConsoleDrawer">
-          <div class="cvConHead">
-            <span>CONSOLE</span>
-            <span class="spacer"></span>
-            <button type="button" id="cvConClear">Xoá log</button>
-            <button type="button" id="cvConClose">Ẩn</button>
-          </div>
-          <div class="cvConsole" id="cvConsole"><div class="logEmpty">Chưa có log hoặc lỗi nào.</div></div>
-        </div>
-      </div>
-
-      <div class="cvQuickBar" id="cvQuickBar">
-        <span class="cvQuickLabel">Sửa nhanh với AI:</span>
-        <button type="button" class="cvChip" data-cvai="Thêm chế độ Dark Mode đẹp và hài hòa cho code này">Dark Mode</button>
-        <button type="button" class="cvChip" data-cvai="Tối ưu responsive thật đẹp trên màn hình điện thoại mobile">Tối ưu Mobile</button>
-        <button type="button" class="cvChip" data-cvai="Thêm hiệu ứng chuyển động mượt và polish giao diện hơn">Thêm hiệu ứng</button>
-        <button type="button" class="cvChip" data-cvai="FIX_ERRORS">Sửa lỗi Console</button>
+        <div class="cvQuickBar" id="cvQuickBar"></div>
       </div>
     </aside>
   </div>
@@ -1245,6 +1323,8 @@ document.addEventListener("click",function(e){
   if(!e.target.closest(".menuWrap"))$("sideMenu").classList.remove("show");
   if(!e.target.closest("#toolsPopover")&&!e.target.closest("#toolsBtn"))$("toolsPopover").classList.remove("show");
   if(!e.target.closest(".threadWrap"))$("threadDrawer").classList.remove("show");
+  if(!e.target.closest(".cvExportWrap"))$("cvMenu").classList.remove("show");
+  if(!e.target.closest(".aiModelWrap"))$("aiModelMenu").classList.remove("show");
 });
 
 function toast(msg){var t=$("toast");if(!t)return;t.textContent=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove("show")},2400)}
@@ -1528,7 +1608,7 @@ function openCanvasPane(code,lang,title,autoTab,artifactKey){
   syncCodeHighlight();
   cvVersions=[];cvVerIdx=-1;pushVersion(code||"","v1");
   document.body.classList.add("canvasOpen");
-  $("canvasPane").classList.add("show");
+  $("cvAmbient").classList.remove("show");$("canvasPane").classList.add("show");
   if(isPreviewableLang(cvLang)){
     $("cvRunBtn").style.display="inline-flex";
     runCanvasPreview(false);
@@ -1634,6 +1714,49 @@ $("cvDownloadBtn").onclick=function(){
 };
 $("cvFullBtn").onclick=function(){$("canvasPane").classList.toggle("full")};
 $("cvCloseBtn").onclick=closeCanvasPane;
+$("cvExportBtn").onclick=function(e){e.stopPropagation();$("cvMenu").classList.toggle("show")};
+$("cvShareBtn").onclick=function(){copyText($("cvEditor").value,null);toast("Đã sao chép nội dung Canvas")};
+$("cvVpToggle").onclick=function(){
+  var on=$("cvPreviewStage").classList.toggle("mobile");
+  this.classList.toggle("on",on);
+  this.textContent=on?"🖥 Khung Desktop":"📱 Khung Mobile";
+  $("cvMenu").classList.remove("show");
+};
+var canvasModeOn=false,aiModelName="Laiber",aiBusy=false;
+var SVG_UP='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
+function syncCanvasModeUi(){
+  var isAi=peer&&peer.username==="laiber";
+  $("composerPill").classList.toggle("aiMode",!!isAi);
+  $("composer").classList.toggle("aiActive",!!isAi);
+  $("aiCanvasToggle").classList.toggle("on",canvasModeOn);
+  if(isAi)$("text").placeholder=canvasModeOn?"Hãy cùng nhau viết hoặc xây dựng":"Hỏi Laiber…";
+  else $("text").placeholder="Tin nhắn";
+}
+$("aiPlusBtn").onclick=function(e){e.stopPropagation();$("toolsPopover").classList.toggle("show")};
+$("aiCanvasToggle").onclick=function(){
+  canvasModeOn=!canvasModeOn;syncCanvasModeUi();
+  if(canvasModeOn&&!$("canvasPane").classList.contains("show")){
+    document.body.classList.add("canvasOpen");$("canvasPane").classList.add("show");
+    $("cvTitleInput").value="Canvas mới";$("cvAmbient").classList.add("show");$("cvAmbientText").textContent="Nhập mô tả bên trái để cùng xây dựng…";
+  }else if(!canvasModeOn&&$("cvAmbient").classList.contains("show")&&!$("cvEditor").value.trim()){
+    closeCanvasPane();
+  }
+};
+$("aiModelBtn").onclick=function(e){e.stopPropagation();$("aiModelMenu").classList.toggle("show")};
+Array.prototype.forEach.call(document.querySelectorAll("#aiModelMenu button"),function(b){
+  b.onclick=function(){
+    aiModelName=b.dataset.model;$("aiModelLabel").textContent=aiModelName;
+    Array.prototype.forEach.call(document.querySelectorAll("#aiModelMenu button"),function(x){
+      var on=x===b;x.classList.toggle("on",on);
+      x.textContent=x.dataset.model+(x.dataset.model==="Laiber"?" (Tự động)":x.dataset.model==="Flash"?" (Nhanh)":" (Sâu hơn)")+(on?" ✓":"");
+    });
+    $("aiModelMenu").classList.remove("show");
+  };
+});
+$("aiSendBtn").onclick=function(){
+  if(aiBusy){showAiThinking(false);showPeerTyping(false);toast("Đã dừng chờ");return}
+  $("composer").requestSubmit();
+};
 
 /* AI Threads (New Chat & History) */
 function cacheKey(){return peer?(peer.id+(peer.username==="laiber"?":"+activeThreadId:"")):""}
@@ -1750,7 +1873,7 @@ function openChat(u){
   }
   setConn();
   try{$("text").value=localStorage.getItem(draftKey())||""}catch(e){$("text").value=""}
-  renderUsers();syncComposer();
+  syncCanvasModeUi();renderUsers();syncComposer();
   loadMessages(false).then(function(){if(!cached&&window.innerWidth>768)$("text").focus()});
   if(isAi)loadAiThreads();
 }
@@ -1799,16 +1922,23 @@ function showAiThinking(on){
   clearTimeout(aiWaitTimer);clearInterval(aiTickTimer);
   var existing=$("aiThinkingRow");
   var pa=$("peerAvatar"),sb=$("sendBtn");
+  aiBusy=!!on;
+  var asb=$("aiSendBtn"),dots=$("cvDots");
   if(!on){
     if(existing)existing.remove();
     if(pa)pa.classList.remove("spinning");
+    if(dots)dots.classList.remove("gen");
     if(sb){sb.classList.remove("busy");sb.innerHTML=SVG_SEND;sb.title="Gửi"}
+    if(asb){asb.innerHTML=SVG_UP;asb.title="Gửi"}
     return;
   }
   if(!peer||peer.username!=="laiber")return;
   removeAiWelcome();
   if(pa)pa.classList.add("spinning");
+  if(dots)dots.classList.add("gen");
   if(sb){sb.classList.add("busy");sb.innerHTML='<span class="aiSpinner white"></span>';sb.title="Đang chờ AI trả lời"}
+  if(asb){asb.innerHTML='<span class="stopSq"></span>';asb.title="Dừng chờ"}
+  if(canvasModeOn){$("cvAmbientText").textContent="Đang xây dựng trong Canvas…";$("cvAmbient").classList.add("show")}
   if(!existing){
     aiWaitStart=Date.now();
     existing=document.createElement("div");
@@ -2237,6 +2367,8 @@ function queueSend(row){
     row.dataset.queued="";
     try{
       var payload={to:toId,text:row.dataset.text,client_id:row.dataset.clientId};
+      if(isAiPeer&&canvasModeOn&&payload.text.indexOf(String.fromCharCode(96,96,96))<0)payload.canvas_mode=true;
+      if(isAiPeer)payload.model=aiModelName;
       if(isAiPeer&&activeThreadId&&activeThreadId!=="default")payload.thread_id=activeThreadId;
       if(row.dataset.imageData)payload.image={mime:row.dataset.imageMime,data:row.dataset.imageData,width:Number(row.dataset.imageWidth)||null,height:Number(row.dataset.imageHeight)||null};
       if(row.dataset.fileData)payload.attachment={name:row.dataset.fileName,mime:row.dataset.fileMime,data:row.dataset.fileData};
@@ -2350,6 +2482,7 @@ async function addImageFiles(files){
   if(list.length)$("text").focus();
 }
 $("attachBtn").onclick=function(){$("imageInput").click()};
+if($("popAttachBtn"))$("popAttachBtn").onclick=function(){$("toolsPopover").classList.remove("show");$("imageInput").click()};
 $("imageInput").addEventListener("change",function(){addImageFiles(this.files);this.value=""});
 $("text").addEventListener("paste",function(e){
   var items=(e.clipboardData&&e.clipboardData.items)||[],files=[];
@@ -3085,7 +3218,8 @@ export default {
               }else if(imageBytes&&text==="📷 Ảnh"&&!env.GEMINI_API_KEY){
                 reply="Mình nhận được ảnh rồi 📷\n\nHiện mình đang ở chế độ cơ bản nên chưa xem trực tiếp được ảnh. Bạn mô tả thêm điều bạn muốn hỏi nhé!";
               }else{
-                const promptText=attachment?(text+"\n[Người dùng đính kèm file: "+attachment.name+"]"):text;
+                const basePrompt=attachment?(text+"\n[Người dùng đính kèm file: "+attachment.name+"]"):text;
+                const promptText=b.canvas_mode?(basePrompt+"\n[Chế độ Canvas: hãy trả về khối ```canvas HTML/CSS/JS hoàn chỉnh để xem trước trực tiếp.]"):basePrompt;
                 reply=await laiberReply(env,promptText,me.display_name,hist,imgInfo);
               }
               const replyTime=Date.now()+1;
