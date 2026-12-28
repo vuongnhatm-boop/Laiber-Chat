@@ -1221,7 +1221,7 @@ html[data-theme="dark"] .aiSendBtn{background:#e3e3e3;color:#111}
           </div>
           <div class="cvPreviewStage" id="cvPreviewStage">
             <div class="cvFrameWrap">
-              <iframe class="cvFrame" id="cvFrame" sandbox="allow-scripts" title="Live Code Preview"></iframe>
+              <iframe class="cvFrame" id="cvFrame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads" title="Live Code Preview"></iframe>
             </div>
             <div class="cvDocPaper" id="cvDocPaper"><div class="rich" id="cvDocRich"></div></div>
           </div>
@@ -1257,7 +1257,7 @@ html[data-theme="dark"] .aiSendBtn{background:#e3e3e3;color:#111}
     <button type="button" id="previewCopy">Sao chép</button>
     <button type="button" id="previewClose">Đóng</button>
   </div>
-  <iframe id="previewFrame" sandbox="allow-scripts" title="Canvas preview"></iframe>
+  <iframe id="previewFrame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads" title="Canvas preview"></iframe>
   <pre id="previewText" style="display:none"></pre>
 </div>
 <div class="lightbox" id="lightbox" role="dialog" aria-label="Xem ảnh lớn">
@@ -1517,7 +1517,19 @@ function detectArtifactTitle(code,lang){
 }
 function buildPreviewDoc(code,lang){
   lang=(lang||"html").toLowerCase();
-  var bridge='<script>(function(){function s(lv,args){try{var m=Array.prototype.map.call(args,function(a){if(a instanceof Error)return a.stack||a.message;if(typeof a==="object"){try{return JSON.stringify(a)}catch(e){return String(a)}}return String(a)}).join(" ");parent.postMessage({type:"lc_console",level:lv,text:m},"*")}catch(e){}}["log","warn","error","info"].forEach(function(lv){var o=console[lv];console[lv]=function(){s(lv,arguments);try{o.apply(console,arguments)}catch(e){}}});window.addEventListener("error",function(e){s("error",[(e.message||"Error")+(e.lineno?" (dòng "+e.lineno+")":"")])});window.addEventListener("unhandledrejection",function(e){s("error",["Promise rejected: "+(e.reason&&e.reason.message||e.reason)])})})();<\\/scr'+'ipt>';
+  code=String(code||"").trim();
+  var shim='(function(){'
+    +'try{var _t="__lc_t";window.localStorage.setItem(_t,"1");window.localStorage.removeItem(_t)}catch(e){'
+      +'var mk=function(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}};'
+      +'try{Object.defineProperty(window,"localStorage",{value:mk(),configurable:true})}catch(e2){}'
+      +'try{Object.defineProperty(window,"sessionStorage",{value:mk(),configurable:true})}catch(e3){}'
+    +'}'
+    +'function s(lv,args){try{var m=Array.prototype.map.call(args,function(a){if(a instanceof Error)return a.stack||a.message;if(typeof a==="object"){try{return JSON.stringify(a)}catch(e){return String(a)}}return String(a)}).join(" ");parent.postMessage({type:"lc_console",level:lv,text:m},"*")}catch(e){}}'
+    +'["log","warn","error","info"].forEach(function(lv){var o=console[lv];console[lv]=function(){s(lv,arguments);try{o.apply(console,arguments)}catch(e){}}});'
+    +'window.addEventListener("error",function(e){s("error",[(e.message||"Error")+(e.lineno?" (dòng "+e.lineno+")":"")])});'
+    +'window.addEventListener("unhandledrejection",function(e){s("error",["Promise rejected: "+(e.reason&&e.reason.message||e.reason)])});'
+  +'})();';
+  var bridge='<script>'+shim+'<\\/scr'+'ipt>';
   if(lang==="svg"){
     return '<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8fafc;background-image:linear-gradient(45deg,#e2e8f0 25%,transparent 25%),linear-gradient(-45deg,#e2e8f0 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e2e8f0 75%),linear-gradient(-45deg,transparent 75%,#e2e8f0 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0}svg{max-width:92vw;max-height:92vh}</style>'+bridge+'</head><body>'+code+'</body></html>';
   }
@@ -1527,8 +1539,9 @@ function buildPreviewDoc(code,lang){
   if(lang==="css"){
     return '<!doctype html><html><head><meta charset="utf-8"><style>'+code+'</style>'+bridge+'</head><body><div class="demo card box"><h2>CSS Preview</h2><p>Đây là văn bản mẫu để xem CSS.</p><button class="btn">Nút bấm mẫu</button></div></body></html>';
   }
-  if(/<head[\\s>]/i.test(code))return code.replace(/(<head[^>]*>)/i,"$1"+bridge);
-  if(/<html[\\s>]/i.test(code))return code.replace(/(<html[^>]*>)/i,"$1<head>"+bridge+"</head>");
+  if(/<\\/head>/i.test(code))return code.replace(/<\\/head>/i,function(){return bridge+'</head>'});
+  if(/<head[\\s>]/i.test(code))return code.replace(/(<head[^>]*>)/i,function(m){return m+bridge});
+  if(/<html[\\s>]/i.test(code))return code.replace(/(<html[^>]*>)/i,function(m){return m+'<head><meta charset="utf-8">'+bridge+'</head>'});
   return '<!doctype html><html><head><meta charset="utf-8">'+bridge+'</head><body>'+code+'</body></html>';
 }
 function syncCodeHighlight(){
@@ -1590,7 +1603,9 @@ function runCanvasPreview(saveVer){
     $("cvFrame").srcdoc="";
   }else{
     $("cvBody").classList.remove("cvIsDoc");
-    $("cvFrame").srcdoc=buildPreviewDoc(code,cvLang);
+    var docHtml=buildPreviewDoc(code,cvLang);
+    var fr=$("cvFrame");
+    fr.srcdoc=docHtml;
   }
 }
 function markActiveArtifact(){
