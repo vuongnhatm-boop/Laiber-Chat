@@ -757,7 +757,18 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
 .aiSpinner.white{border-color:rgba(255,255,255,0.32);border-top-color:#fff;width:20px;height:20px}
 @keyframes lcSpin{to{transform:rotate(360deg)}}
 .avatar.spinning::before{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid transparent;border-top-color:var(--accent);border-right-color:rgba(var(--accent-rgb),0.4);animation:lcSpin .9s linear infinite;pointer-events:none}
-.aiTimer{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;margin-left:2px}
+.aiTimer{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;margin-left:auto}
+.thinkLive{display:flex;flex-direction:column;gap:5px;padding:10px 14px;background:var(--bubble-in);border:1px solid var(--border);border-radius:16px;border-bottom-left-radius:4px;box-shadow:var(--bubble-shadow);min-width:230px;max-width:min(86%,380px)}
+.thinkTop{display:flex;align-items:center;gap:8px}
+.thinkText{font-size:13.5px;font-weight:600;background:linear-gradient(90deg,var(--ink-2) 0%,var(--accent) 45%,var(--ink-2) 90%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:thinkShimmer 2.2s linear infinite}
+@keyframes thinkShimmer{0%{background-position:120% 0}100%{background-position:-100% 0}}
+.thinkSub{font-size:12px;color:var(--ink-3);padding-left:26px;line-height:1.35;transition:opacity .2s}
+.thinkBox{margin:0 0 8px;border-left:2.5px solid rgba(var(--accent-rgb),0.55);background:rgba(var(--accent-rgb),0.06);border-radius:0 10px 10px 0;padding:6px 10px;font-size:12.5px;color:var(--ink-2)}
+.thinkBox summary{cursor:pointer;font-weight:600;color:var(--accent);font-size:12px;list-style:none;display:flex;align-items:center;gap:6px;user-select:none}
+.thinkBox summary::-webkit-details-marker{display:none}
+.thinkBox summary::before{content:"▸";display:inline-block;transition:transform .15s}
+.thinkBox[open] summary::before{transform:rotate(90deg)}
+.thinkContent{margin-top:6px;line-height:1.5;color:var(--ink-2);font-size:12.5px}
 .sendBtn.busy{background:var(--accent-hover)}
 
 /* Gemini Canvas Workspace (True 2-pane: Chat | Resizer | Canvas) */
@@ -1052,7 +1063,6 @@ html[data-theme="dark"] .aiSendBtn{background:#e3e3e3;color:#111}
     <div class="err" id="authErr"></div>
     <button type="button" class="big" id="authBtn">Đăng nhập</button>
     <div class="note">Mật khẩu được mã hoá một chiều (PBKDF2) trước khi lưu.<br>Không dùng mật khẩu của tài khoản quan trọng khác.</div>
-    <div class="repoRow"><a class="repoLink" href="https://github.com/vuongnhatm-boop/Laiber-Chat" target="_blank" rel="noopener noreferrer">Mã nguồn GitHub</a></div>
   </div>
 </div>
 
@@ -1073,10 +1083,6 @@ html[data-theme="dark"] .aiSendBtn{background:#e3e3e3;color:#111}
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
               <span id="menuThemeLabel">Chế độ tối</span>
             </button>
-            <a class="popItem" href="https://github.com/vuongnhatm-boop/Laiber-Chat" target="_blank" rel="noopener noreferrer">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
-              <span>Mã nguồn GitHub</span>
-            </a>
             <button type="button" class="popItem danger" id="logoutBtn">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
               <span>Đăng xuất</span>
@@ -2070,19 +2076,26 @@ function showAiThinking(on){
   if(sb){sb.classList.add("busy");sb.innerHTML='<span class="aiSpinner white"></span>';sb.title="Đang chờ AI trả lời"}
   if(asb){asb.innerHTML='<span class="stopSq"></span>';asb.title="Dừng chờ"}
   if(canvasModeOn){$("cvAmbientText").textContent="Đang xây dựng trong Canvas…";$("cvAmbient").classList.add("show")}
+  var stages=canvasModeOn?["Đang đọc yêu cầu thiết kế…","Đang dựng bố cục & giao diện…","Đang viết code HTML/CSS/JS…","Đang hoàn thiện bản xem trước…"]:["Đang đọc câu hỏi của bạn…","Đang phân tích ngữ cảnh…","Đang tổng hợp ý chính…","Đang soạn câu trả lời…"];
   if(!existing){
     aiWaitStart=Date.now();
     existing=document.createElement("div");
     existing.id="aiThinkingRow";
     existing.className="msgRow theirs hasTail";
-    existing.innerHTML='<div class="typingBubble"><span class="aiSpinner"></span><span>LAI đang suy nghĩ…</span><span class="aiTimer" id="aiTimer">0.0s</span></div>';
+    existing.innerHTML='<div class="thinkLive"><div class="thinkTop"><span class="aiSpinner"></span><span class="thinkText">'+esc((peer&&peer.display_name)||"LAI")+' đang suy nghĩ</span><span class="aiTimer" id="aiTimer">0.0s</span></div><div class="thinkSub" id="aiThinkStage">'+esc(stages[0])+'</div></div>';
     $("msgsInner").appendChild(existing);
     scrollBottom(true);
   }
   aiTickTimer=setInterval(function(){
-    var el=$("aiTimer");if(el)el.textContent=((Date.now()-aiWaitStart)/1000).toFixed(1)+"s";
+    var elapsed=(Date.now()-aiWaitStart)/1000;
+    var el=$("aiTimer");if(el)el.textContent=elapsed.toFixed(1)+"s";
+    var st=$("aiThinkStage");
+    if(st){
+      var idx=Math.floor(elapsed/2.4)%stages.length;
+      if(st.textContent!==stages[idx])st.textContent=stages[idx];
+    }
   },150);
-  aiWaitTimer=setTimeout(function(){showAiThinking(false);showPeerTyping(false)},60000);
+  aiWaitTimer=setTimeout(function(){showAiThinking(false);showPeerTyping(false)},120000);
 }
 
 /* Status ticks */
@@ -2209,6 +2222,11 @@ function renderMdBlocks(chunk){
 }
 function renderRich(text){
   text=String(text||"").replace(/\\r\\n/g,"\\n");
+  var thinks=[];
+  text=text.replace(/<think>([\\s\\S]*?)<\\/think>/gi,function(_,inner){
+    thinks.push('<details class="thinkBox"><summary>Quá trình suy nghĩ</summary><div class="thinkContent">'+renderMdBlocks(inner.trim())+'</div></details>');
+    return "\\n\\u0000T"+(thinks.length-1)+"\\u0000\\n";
+  });
   // Handle unclosed fenced code block gracefully
   var fenceCount=(text.match(/\`\`\`/g)||[]).length;
   if(fenceCount%2===1)text+="\\n\`\`\`";
@@ -2216,7 +2234,9 @@ function renderRich(text){
   while((m=re.exec(text))){
     parts.push(renderMdBlocks(text.slice(last,m.index)));
     var lang=(m[1]||"text").toLowerCase(),code=m[2].replace(/\\n$/,"");
-    if(lang==="canvas"||lang==="html"||lang==="htm"){
+    if(lang==="thinking"||lang==="thought"){
+      parts.push('<details class="thinkBox"><summary>Quá trình suy nghĩ</summary><div class="thinkContent">'+renderMdBlocks(code.trim())+'</div></details>');
+    }else if(lang==="canvas"||lang==="html"||lang==="htm"){
       var artTitle=detectArtifactTitle(code,lang),artLines=code.split("\\n").length,artKey=encodeURIComponent(String(code||"").slice(0,60));
       parts.push('<div class="canvasCard" data-canvas="'+encodeURIComponent(code)+'" data-lang="'+esc(lang)+'" data-title="'+esc(artTitle)+'" data-cvkey="'+esc(artKey)+'">'
         +'<div class="ccIcon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg></div>'
@@ -2234,7 +2254,8 @@ function renderRich(text){
     last=re.lastIndex;
   }
   parts.push(renderMdBlocks(text.slice(last)));
-  return '<div class="rich">'+parts.join("")+'</div>';
+  var outHtml=parts.join("").replace(/\\u0000T(\\d+)\\u0000/g,function(_,i){return thinks[Number(i)]||""});
+  return '<div class="rich">'+outHtml+'</div>';
 }
 
 /* Preview & Copy */
