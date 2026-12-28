@@ -744,6 +744,40 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
   .bubble.wide{max-width:92%}
   .msgs{padding:10px 10px 14px}
 }
+
+/* Laiber felt-puppet skin over Telegram-style UX */
+:root{--accent:#1479d1;--accent-hover:#0d67b8;--accent-soft:#dff1ff;--accent-rgb:20,121,209;--bg-app:#eef7ff;--bg-side:#ffffff;--bg-hover:#eef7ff;--bg-active:#dff1ff;--bg-input:#eaf5ff;--bg-composer:#ffffff;--bg-wall:#e8f5ff;--wall-grad:linear-gradient(145deg,#ffffff 0%,#e5f4ff 52%,#d9efff 100%);--wall-pattern:rgba(56,163,232,.20);--bubble-in:#ffffff;--bubble-out:#dff1ff;--bubble-out-meta:#3979aa;--bubble-in-meta:#6b87a0;--border:#b9def7;--ink:#17324a;--ink-2:#4d6b82;--ink-3:#7b97ab}
+html[data-theme="dark"]{--accent:#67b7f5;--accent-soft:#1d3d59;--bg-app:#10243a;--bg-side:#162f49;--bg-hover:#1b3854;--bg-active:#24517a;--bg-input:#1d3d59;--bg-composer:#162f49;--wall-grad:linear-gradient(145deg,#10243a,#173653 55%,#102a45);--wall-pattern:rgba(103,183,245,.14);--bubble-in:#1b3854;--bubble-out:#24517a;--border:#35658d;--popover-bg:#1b3854}
+#auth::before,.main::before{background-image:radial-gradient(var(--wall-pattern) 1.6px,transparent 1.7px);background-size:24px 24px}
+.card{border:2px dashed #38a3e8;border-radius:28px;box-shadow:0 18px 44px rgba(20,121,209,.16),inset 0 0 0 5px #f2faff}
+html[data-theme="dark"] .card{box-shadow:0 18px 44px rgba(0,0,0,.35),inset 0 0 0 5px rgba(103,183,245,.08)}
+.brandIcon{background:linear-gradient(145deg,#65bdf7,#1479d1);border:2px dashed rgba(255,255,255,.9);outline:3px solid #dff1ff}
+.tabs{background:#e3f2fd;border:1.5px dashed #9fd2f5;border-radius:16px;padding:5px}
+.tabs button{border-radius:12px}.tabs button.on{color:#0d67b8;box-shadow:0 3px 10px rgba(20,121,209,.14)}
+.field{border:1.5px solid #a9d7f7;border-radius:15px;background:#fbfdff}
+.field:focus{border-color:#38a3e8;box-shadow:0 0 0 3px rgba(56,163,232,.16)}
+.big{border-radius:16px;background:linear-gradient(135deg,#2d9be8,#1479d1);box-shadow:0 8px 20px rgba(20,121,209,.24)}
+.side{border-right:2px dashed #b9def7;background:linear-gradient(180deg,#ffffff,#f4faff)}
+html[data-theme="dark"] .side{background:linear-gradient(180deg,#162f49,#132a42)}
+.searchWrap input{border:1.5px dashed #b9def7;background:#eef7ff}
+.searchWrap input:focus{background:#fff;border-style:solid}
+.user{border:1.5px dashed transparent;border-radius:16px}
+.user:hover{border-color:#c8e6fa}.user.on{border-color:#38a3e8;box-shadow:inset 0 0 0 2px #fff}
+.avatar{border:2px dashed rgba(255,255,255,.92);box-shadow:0 0 0 2px #b9def7}
+.head{border-bottom:2px dashed #b9def7;background:rgba(255,255,255,.94);backdrop-filter:blur(10px)}
+html[data-theme="dark"] .head{background:rgba(22,47,73,.94)}
+.placeholderPill{background:#fff;color:#3979aa;border:2px dashed #38a3e8;box-shadow:0 8px 24px rgba(20,121,209,.12)}
+html[data-theme="dark"] .placeholderPill{background:#1b3854;color:#d8efff}
+.bubble{border:1.5px dashed #b9def7;border-radius:18px}
+.bubble.out{border-color:#7fc5f2}.bubble.in{border-color:#c8e6fa}
+.aiWelcome{border:2px dashed #38a3e8;border-radius:24px;box-shadow:0 14px 36px rgba(20,121,209,.14)}
+.composerPill{border:2px dashed #9fd2f5;border-radius:26px;box-shadow:0 10px 28px rgba(20,121,209,.13)}
+.composerPill:focus-within{border-style:solid;border-color:#38a3e8}
+.sendBtn{box-shadow:0 7px 18px rgba(20,121,209,.28)}
+.popover,.toolsPopover{border:1.5px dashed #9fd2f5;border-radius:18px}
+.fileCard,.toolCard{border:1.5px dashed #b9def7;border-radius:16px}
+@media(max-width:768px){.card{border-radius:24px;padding:30px 22px 24px}.side{border-right:0}.bubble{border-radius:17px}}
+
 </style>
 </head>
 <body>
