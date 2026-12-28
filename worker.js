@@ -217,8 +217,11 @@ async function drainBotQueue(env,botId){
   const job=jobs[0];botActive++;
   (async()=>{
    try{
-    await notifyUser(env,job.customer_id,{type:"typing",from_id:botId,at:Date.now()}).catch(()=>{});
-    const hist=await loadBotHistory(env,botId,job.customer_id,job.message_id,12);
+    await ensureAiTables(env);
+    const tmap=await env.DB.prepare("SELECT thread_id FROM ai_thread_map WHERE message_id=?").bind(job.message_id).first();
+    const threadId=tmap?tmap.thread_id:null;
+    await notifyUser(env,job.customer_id,{type:"typing",from_id:botId,thread_id:threadId,at:Date.now()}).catch(()=>{});
+    const hist=await loadBotHistory(env,botId,job.customer_id,job.message_id,12,threadId);
     let imgInfo=null;
     if(job.has_image&&env.GEMINI_API_KEY){
      imgInfo=await loadMessageImageBase64(env,job.message_id);
@@ -239,7 +242,8 @@ async function drainBotQueue(env,botId){
      const nowReply=Date.now();
      const r=await env.DB.prepare("INSERT INTO messages(sender_id,receiver_id,text,created_at,client_id) VALUES(?,?,?,?,?)")
       .bind(botId,job.customer_id,reply,nowReply,clientId).run();replyId=r.meta.last_row_id;
-     await notifyMessage(env,{id:replyId,sender_id:botId,receiver_id:job.customer_id,text:reply,created_at:nowReply,client_id:clientId,has_image:0});
+     if(threadId)await mapMessageThread(env,replyId,threadId,job.customer_id,null);
+     await notifyMessage(env,{id:replyId,sender_id:botId,receiver_id:job.customer_id,text:reply,created_at:nowReply,client_id:clientId,thread_id:threadId,has_image:0});
     }
     await finishJob(env,botId,job.message_id,"laiber-bot");
    }catch(e){await finishJob(env,botId,job.message_id,"laiber-bot",e?.message||"bot error").catch(()=>{});}
@@ -733,8 +737,81 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,80px);background:rgba(15,23,42,0.92);color:#fff;border-radius:999px;padding:9px 18px;font-size:13px;font-weight:500;z-index:130;transition:transform .2s,opacity .2s;opacity:0;pointer-events:none;max-width:92vw;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,0.22)}
 .toast.show{transform:translate(-50%,0);opacity:1}
 
+/* AI Header buttons & Thread History Drawer */
+.aiTools{display:none;align-items:center;gap:4px;margin-right:2px}
+.aiTools.show{display:inline-flex}
+.pillBtn{height:34px;padding:0 11px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;transition:background .14s,transform .1s}
+.pillBtn:hover{background:rgba(var(--accent-rgb),0.20)}
+.pillBtn:active{transform:scale(0.96)}
+.threadWrap{position:relative}
+.threadDrawer{display:none;position:absolute;top:44px;right:0;width:min(310px,calc(100vw - 24px));max-height:min(440px,70dvh);background:var(--popover-bg);border-radius:16px;box-shadow:var(--popover-shadow);z-index:55;flex-direction:column;overflow:hidden;animation:popIn .14s ease-out}
+.threadDrawer.show{display:flex}
+.tdHead{display:flex;align-items:center;justify-content:space-between;padding:11px 12px 9px;border-bottom:1px solid var(--border);font-size:13.5px;font-weight:700}
+.tdList{overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:2px}
+.tdItem{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;border-radius:10px;text-align:left;transition:background .12s;color:var(--ink)}
+.tdItem:hover{background:var(--bg-hover)}
+.tdItem.on{background:var(--accent-soft);color:var(--accent)}
+.tdInfo{flex:1;min-width:0}
+.tdInfo b{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tdInfo small{display:block;font-size:11px;color:var(--ink-3);margin-top:1px}
+.tdDel{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink-3);flex-shrink:0;opacity:0.75}
+.tdDel:hover{background:var(--danger-soft);color:var(--danger);opacity:1}
+
+/* AI Spinning Loader */
+.aiSpinner{width:18px;height:18px;border-radius:50%;border:2.2px solid rgba(var(--accent-rgb),0.22);border-top-color:var(--accent);animation:lcSpin .75s linear infinite;flex-shrink:0}
+.aiSpinner.white{border-color:rgba(255,255,255,0.32);border-top-color:#fff;width:20px;height:20px}
+@keyframes lcSpin{to{transform:rotate(360deg)}}
+.avatar.spinning::before{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid transparent;border-top-color:var(--accent);border-right-color:rgba(var(--accent-rgb),0.4);animation:lcSpin .9s linear infinite;pointer-events:none}
+.aiTimer{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;margin-left:2px}
+.sendBtn.busy{background:var(--accent-hover)}
+
+/* Gemini-style Canvas Split Pane */
+.canvasPane{display:none;width:clamp(380px,46vw,680px);height:100%;background:var(--bg-side);border-left:1px solid var(--border);flex-direction:column;flex-shrink:0;z-index:25;position:relative}
+.canvasPane.show{display:flex;animation:canvasIn .18s ease-out}
+.canvasPane.full{position:fixed;inset:0;width:100%;border-left:0;z-index:110}
+@keyframes canvasIn{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+.cvHead{height:60px;padding:0 10px 0 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;flex-shrink:0}
+.cvTitle{flex:1;min-width:0;display:flex;align-items:center;gap:7px;font-size:14px;font-weight:700;color:var(--ink)}
+.cvTitle span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cvBadge{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);text-transform:uppercase;flex-shrink:0}
+.cvTabs{display:inline-flex;align-items:center;gap:2px;background:var(--bg-input);padding:3px;border-radius:10px;flex-shrink:0}
+.cvTab{height:28px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:600;color:var(--ink-2);display:inline-flex;align-items:center;gap:4px;transition:background .12s,color .12s}
+.cvTab.on{background:var(--bg-side);color:var(--accent);box-shadow:0 1px 4px rgba(15,23,42,0.08)}
+.cvErrDot{display:none;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--danger);color:#fff;font-size:10px;font-weight:700;align-items:center;justify-content:center}
+.cvErrDot.show{display:inline-flex}
+.cvToolbar{display:flex;align-items:center;gap:4px;padding:6px 12px;border-bottom:1px solid var(--border);background:var(--bg-app);flex-shrink:0;flex-wrap:wrap}
+.cvAct{height:30px;padding:0 10px;border-radius:8px;font-size:12px;font-weight:600;color:var(--ink-2);background:var(--bg-input);display:inline-flex;align-items:center;gap:5px;transition:background .12s,color .12s}
+.cvAct:hover{background:var(--accent-soft);color:var(--accent)}
+.cvAct.primary{background:var(--accent);color:#fff}
+.cvAct.primary:hover{background:var(--accent-hover)}
+.cvBody{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;background:#fff}
+html[data-theme="dark"] .cvBody{background:#0b1118}
+.cvFrame{flex:1;width:100%;height:100%;border:0;background:#fff;display:block}
+.cvEditor{display:none;flex:1;width:100%;height:100%;border:0;outline:none;resize:none;padding:14px 16px;background:var(--code-bg);color:var(--code-ink);font:13px/1.6 var(--font-mono);tab-size:2}
+.cvConsole{display:none;flex:1;width:100%;height:100%;overflow-y:auto;padding:12px;background:#0d1117;color:#e2e8f0;font:12.5px/1.55 var(--font-mono);flex-direction:column;gap:6px}
+.cvPaneMode-preview .cvFrame{display:block}.cvPaneMode-preview .cvEditor,.cvPaneMode-preview .cvConsole{display:none}
+.cvPaneMode-code .cvEditor{display:block}.cvPaneMode-code .cvFrame,.cvPaneMode-code .cvConsole{display:none}
+.cvPaneMode-console .cvConsole{display:flex}.cvPaneMode-console .cvFrame,.cvPaneMode-console .cvEditor{display:none}
+.logLine{padding:6px 10px;border-radius:7px;background:rgba(255,255,255,0.05);white-space:pre-wrap;word-break:break-word;border-left:3px solid #64748b}
+.logLine.error{background:rgba(239,68,68,0.16);border-left-color:#ef4444;color:#fecaca}
+.logLine.warn{background:rgba(245,158,11,0.14);border-left-color:#f59e0b;color:#fde68a}
+.logEmpty{color:#64748b;font-style:italic;padding:10px}
+.codehead .chBtns{display:inline-flex;align-items:center;gap:5px}
+.codehead button.runBtn{background:rgba(51,144,236,0.28);color:#bae6fd}
+.codehead button.runBtn:hover{background:rgba(51,144,236,0.48);color:#fff}
+
+/* Hide side pane nicely on narrow screens when Canvas open */
+@media(max-width:1180px){
+  .side{width:270px}
+  .canvasPane{width:44vw;min-width:320px}
+}
+@media(max-width:1024px){
+  .canvasPane{position:fixed;inset:0;width:100%;min-width:0;border-left:0;z-index:110}
+}
+
 /* Responsive mobile */
 @media(max-width:768px){
+  .pillBtn .lbl{display:none}
   .side{width:100%;border-right:0}
   .main{display:none}
   body.chatting .side{display:none}
@@ -824,6 +901,24 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
             <div class="peerSt" id="peerStatus"></div>
           </div>
           <span class="connBadge" id="connPill"></span>
+          <div class="aiTools" id="aiTools">
+            <button type="button" class="pillBtn" id="newChatBtn" title="Cuộc trò chuyện AI mới" aria-label="Chat mới">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span class="lbl">Chat mới</span>
+            </button>
+            <div class="threadWrap">
+              <button type="button" class="iconBtn" id="historyBtn" title="Lịch sử chat AI" aria-label="Lịch sử chat AI">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+              </button>
+              <div class="threadDrawer" id="threadDrawer">
+                <div class="tdHead">
+                  <span>Lịch sử chat AI</span>
+                  <button type="button" class="pillBtn" id="tdNewBtn" style="height:28px;font-size:11.5px">+ Mới</button>
+                </div>
+                <div class="tdList" id="tdList"></div>
+              </div>
+            </div>
+          </div>
           <div class="headTools">
             <button type="button" class="iconBtn" id="chatSearchBtn" title="Tìm trong tin nhắn" aria-label="Tìm trong tin nhắn">
               <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -906,6 +1001,34 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
         </div>
       </div>
     </section>
+
+    <aside class="canvasPane" id="canvasPane" aria-label="Canvas xem trước code">
+      <div class="cvHead">
+        <div class="cvTitle">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent)"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+          <span id="cvTitleText">Canvas</span>
+          <span class="cvBadge" id="cvLangBadge">HTML</span>
+        </div>
+        <div class="cvTabs" role="tablist">
+          <button type="button" class="cvTab on" data-cvtab="preview">Xem trước</button>
+          <button type="button" class="cvTab" data-cvtab="code">Code</button>
+          <button type="button" class="cvTab" data-cvtab="console">Console <span class="cvErrDot" id="cvErrDot">0</span></button>
+        </div>
+      </div>
+      <div class="cvToolbar">
+        <button type="button" class="cvAct primary" id="cvRunBtn" title="Chạy lại preview">↻ Chạy lại</button>
+        <button type="button" class="cvAct" id="cvCopyBtn">Copy</button>
+        <button type="button" class="cvAct" id="cvDownloadBtn">Tải file</button>
+        <span style="flex:1"></span>
+        <button type="button" class="cvAct" id="cvFullBtn" title="Phóng to / Thu nhỏ">⛶</button>
+        <button type="button" class="cvAct" id="cvCloseBtn" title="Đóng Canvas">✕</button>
+      </div>
+      <div class="cvBody cvPaneMode-preview" id="cvBody">
+        <iframe class="cvFrame" id="cvFrame" sandbox="allow-scripts" title="Live Code Preview"></iframe>
+        <textarea class="cvEditor" id="cvEditor" spellcheck="false" aria-label="Sửa code trực tiếp"></textarea>
+        <div class="cvConsole" id="cvConsole"><div class="logEmpty">Chưa có log hoặc lỗi nào.</div></div>
+      </div>
+    </aside>
   </div>
 </div>
 
@@ -927,7 +1050,9 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
 </div>
 
 <script>
-var mode="login",me=null,peer=null,lastId=0,pollTimer=null,usersCache=[],readUpTo=0,sendQueue=Promise.resolve(),lastSubmitText="",lastSubmitAt=0,authBusy=false,pendingImages=[],pendingFiles=[],previewCopyText="",ws=null,wsOpen=false,wsRetry=0,wsTimer=null,usersLoadTimer=null,chatCache={},firstId=0,hasMore=false,loadingOlder=false,replyTo=null,typingTimer=0,lastTypingSent=0,aiWaitTimer=null,pinned={};
+var mode="login",me=null,peer=null,lastId=0,pollTimer=null,usersCache=[],readUpTo=0,sendQueue=Promise.resolve(),lastSubmitText="",lastSubmitAt=0,authBusy=false,pendingImages=[],pendingFiles=[],previewCopyText="",ws=null,wsOpen=false,wsRetry=0,wsTimer=null,usersLoadTimer=null,chatCache={},firstId=0,hasMore=false,loadingOlder=false,replyTo=null,typingTimer=0,lastTypingSent=0,aiWaitTimer=null,aiTickTimer=null,aiWaitStart=0,activeThreadId="default",aiThreads=[],cvLang="html",cvTitle="Canvas",cvErrCount=0,pinned={};
+var SVG_SEND='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>';
+var SVG_TRASH='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>';
 try{pinned=JSON.parse(localStorage.getItem("lc_pinned")||"{}")}catch(e){}
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
@@ -958,7 +1083,7 @@ function avatarInner(u){return u.username==="laiber"?'<img src="'+LAIBER_AVATAR+
 function setAvatar(el,u){el.setAttribute("style",avatarStyle(u));el.innerHTML=avatarInner(u)}
 function fmtTime(ts){var d=new Date(ts);return d.toLocaleTimeString("vi-VN",{hour:"2-digit",minute:"2-digit"})}
 function cleanPreviewText(t){
-  t=String(t||"").replace(/^>\\s*↩[^\\n]*\\n+/,"").replace(/\\x60\\x60\\x60[\\s\\S]*?\\x60\\x60\\x60/g,"[Code]").replace(/[#*_\\x60>~]+/g,"").replace(/\\s+/g," ").trim();
+  t=String(t||"").replace(/^>\\s*↩[^\\n]*\\n+/,"").replace(/\`\`\`[\\s\\S]*?\`\`\`/g,"[Code]").replace(/[#*_\`>~]+/g,"").replace(/\\s+/g," ").trim();
   return t;
 }
 
@@ -981,6 +1106,7 @@ $("toolsBtn").onclick=function(e){e.stopPropagation();$("toolsPopover").classLis
 document.addEventListener("click",function(e){
   if(!e.target.closest(".menuWrap"))$("sideMenu").classList.remove("show");
   if(!e.target.closest("#toolsPopover")&&!e.target.closest("#toolsBtn"))$("toolsPopover").classList.remove("show");
+  if(!e.target.closest(".threadWrap"))$("threadDrawer").classList.remove("show");
 });
 
 function toast(msg){var t=$("toast");if(!t)return;t.textContent=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove("show")},2400)}
@@ -1069,7 +1195,16 @@ function connectWs(){
       clearTimeout(usersLoadTimer);usersLoadTimer=setTimeout(function(){loadUsers(true)},450);
       var m=data.message||{};
       if(data.type==="message"&&peer&&(m.sender_id===peer.id||m.receiver_id===peer.id)&&m.id){
-        if(m.sender_id===peer.id&&peer.username==="laiber"&&!/^⏳ Mình nhận rồi/.test(m.text||"")){showAiThinking(false);showPeerTyping(false)}
+        var isAiPeer=peer.username==="laiber";
+        if(isAiPeer&&m.thread_id&&activeThreadId!=="default"&&m.thread_id!==activeThreadId)return;
+        if(m.sender_id===peer.id&&isAiPeer&&!/^⏳ Mình nhận rồi/.test(m.text||"")){
+          showAiThinking(false);showPeerTyping(false);
+          if(window.innerWidth>1024&&m.text){
+            var cm=String(m.text).match(/\`\`\`(canvas|html|htm)[ \\t]*\\n([\\s\\S]*?)\`\`\`/i);
+            if(cm)openCanvasPane(cm[2].replace(/\\n$/,""),cm[1],"Canvas · Laiber","preview");
+          }
+          loadAiThreads();
+        }
         removeAiWelcome();
         var box=$("msgs"),near=box.scrollHeight-box.scrollTop-box.clientHeight<180;
         var inner=$("msgsInner");
@@ -1135,17 +1270,174 @@ function renderUsers(){
 $("search").addEventListener("input",renderUsers);
 $("searchClear").onclick=function(){$("search").value="";renderUsers();$("search").focus()};
 
+/* Gemini-style Canvas split pane */
+function langExt(lang){
+  lang=(lang||"txt").toLowerCase();
+  return {canvas:"html",html:"html",htm:"html",svg:"svg",js:"js",javascript:"js",ts:"ts",typescript:"ts",py:"py",python:"py",css:"css",json:"json",sql:"sql",md:"md",markdown:"md",sh:"sh",bash:"sh",java:"java",cpp:"cpp",c:"c",php:"php",go:"go",rs:"rs"}[lang]||"txt";
+}
+function isPreviewableLang(lang){
+  lang=(lang||"").toLowerCase();
+  return ["canvas","html","htm","svg","js","javascript","css"].indexOf(lang)>=0;
+}
+function buildPreviewDoc(code,lang){
+  lang=(lang||"html").toLowerCase();
+  var bridge='<script>(function(){function s(lv,args){try{var m=Array.prototype.map.call(args,function(a){if(a instanceof Error)return a.stack||a.message;if(typeof a==="object"){try{return JSON.stringify(a)}catch(e){return String(a)}}return String(a)}).join(" ");parent.postMessage({type:"lc_console",level:lv,text:m},"*")}catch(e){}}["log","warn","error","info"].forEach(function(lv){var o=console[lv];console[lv]=function(){s(lv,arguments);try{o.apply(console,arguments)}catch(e){}}});window.addEventListener("error",function(e){s("error",[(e.message||"Error")+(e.lineno?" (dòng "+e.lineno+")":"")])});window.addEventListener("unhandledrejection",function(e){s("error",["Promise rejected: "+(e.reason&&e.reason.message||e.reason)])})})();<\\/scr'+'ipt>';
+  if(lang==="svg"){
+    return '<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8fafc;background-image:linear-gradient(45deg,#e2e8f0 25%,transparent 25%),linear-gradient(-45deg,#e2e8f0 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#e2e8f0 75%),linear-gradient(-45deg,transparent 75%,#e2e8f0 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0}svg{max-width:92vw;max-height:92vh}</style>'+bridge+'</head><body>'+code+'</body></html>';
+  }
+  if(lang==="js"||lang==="javascript"){
+    return '<!doctype html><html><head><meta charset="utf-8"><style>body{font:13.5px/1.6 ui-monospace,Menlo,Consolas,monospace;padding:16px;margin:0;background:#0f172a;color:#e2e8f0}h4{margin:0 0 10px;color:#38bdf8;font-family:system-ui,sans-serif}.l{padding:5px 8px;margin-bottom:5px;border-radius:6px;background:rgba(255,255,255,.06);white-space:pre-wrap}.e{background:rgba(239,68,68,.2);color:#fecaca}</style>'+bridge+'</head><body><h4>Kết quả chạy JavaScript</h4><div id="out"></div><script>(function(){var out=document.getElementById("out");function p(t,err){var d=document.createElement("div");d.className="l"+(err?" e":"");d.textContent=t;out.appendChild(d)}var _l=console.log;console.log=function(){p(Array.prototype.map.call(arguments,function(x){try{return typeof x==="object"?JSON.stringify(x,null,2):String(x)}catch(e){return String(x)}}).join(" "));_l.apply(console,arguments)};try{'+code.replace(new RegExp("</scr"+"ipt>","gi"),"<\\/scr"+"ipt>")+'\\n}catch(err){p(err.stack||err.message,true);console.error(err)}})();<\\/scr'+'ipt></body></html>';
+  }
+  if(lang==="css"){
+    return '<!doctype html><html><head><meta charset="utf-8"><style>'+code+'</style>'+bridge+'</head><body><div class="demo card box"><h2>CSS Preview</h2><p>Đây là văn bản mẫu để xem CSS.</p><button class="btn">Nút bấm mẫu</button></div></body></html>';
+  }
+  if(/<head[s>]/i.test(code))return code.replace(/(<head[^>]*>)/i,"$1"+bridge);
+  if(/<html[s>]/i.test(code))return code.replace(/(<html[^>]*>)/i,"$1<head>"+bridge+"</head>");
+  return '<!doctype html><html><head><meta charset="utf-8">'+bridge+'</head><body>'+code+'</body></html>';
+}
+function setCanvasTab(tab){
+  Array.prototype.forEach.call(document.querySelectorAll(".cvTab"),function(b){b.classList.toggle("on",b.dataset.cvtab===tab)});
+  $("cvBody").className="cvBody cvPaneMode-"+tab;
+}
+function clearCvConsole(){
+  cvErrCount=0;$("cvErrDot").textContent="0";$("cvErrDot").classList.remove("show");
+  $("cvConsole").innerHTML='<div class="logEmpty">Chưa có log hoặc lỗi nào.</div>';
+}
+function runCanvasPreview(){
+  clearCvConsole();
+  var code=$("cvEditor").value;
+  $("cvFrame").srcdoc=buildPreviewDoc(code,cvLang);
+}
+function openCanvasPane(code,lang,title,autoTab){
+  cvLang=(lang||"html").toLowerCase();
+  cvTitle=title||(cvLang==="canvas"||cvLang==="html"?"Canvas · Preview":("Code · "+cvLang.toUpperCase()));
+  $("cvTitleText").textContent=cvTitle;
+  $("cvLangBadge").textContent=cvLang.toUpperCase();
+  $("cvEditor").value=code||"";
+  $("canvasPane").classList.add("show");
+  if(isPreviewableLang(cvLang)){
+    $("cvRunBtn").style.display="inline-flex";
+    runCanvasPreview();
+    setCanvasTab(autoTab||"preview");
+  }else{
+    $("cvRunBtn").style.display="none";
+    $("cvFrame").srcdoc="";
+    setCanvasTab("code");
+  }
+}
+window.addEventListener("message",function(e){
+  if(!e.data||e.data.type!=="lc_console")return;
+  var box=$("cvConsole"),empty=box.querySelector(".logEmpty");if(empty)empty.remove();
+  var d=document.createElement("div");
+  d.className="logLine "+(e.data.level==="error"?"error":e.data.level==="warn"?"warn":"");
+  d.textContent="["+String(e.data.level||"log").toUpperCase()+"] "+String(e.data.text||"");
+  box.appendChild(d);box.scrollTop=box.scrollHeight;
+  if(e.data.level==="error"){cvErrCount++;$("cvErrDot").textContent=cvErrCount;$("cvErrDot").classList.add("show")}
+});
+Array.prototype.forEach.call(document.querySelectorAll(".cvTab"),function(b){b.onclick=function(){setCanvasTab(b.dataset.cvtab)}});
+$("cvRunBtn").onclick=function(){runCanvasPreview();if($("cvBody").classList.contains("cvPaneMode-code"))setCanvasTab("preview")};
+$("cvCopyBtn").onclick=function(){copyText($("cvEditor").value,this)};
+$("cvDownloadBtn").onclick=function(){
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([$("cvEditor").value],{type:"text/plain;charset=utf-8"}));
+  a.download="laiber-"+cvLang+"."+langExt(cvLang);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href)},1000);
+};
+$("cvFullBtn").onclick=function(){$("canvasPane").classList.toggle("full")};
+$("cvCloseBtn").onclick=function(){$("canvasPane").classList.remove("show","full");$("cvFrame").srcdoc=""};
+
+/* AI Threads (New Chat & History) */
+function cacheKey(){return peer?(peer.id+(peer.username==="laiber"?":"+activeThreadId:"")):""}
+function fmtShortDate(ts){
+  if(!ts)return"";var d=new Date(ts),n=new Date();
+  if(d.toDateString()===n.toDateString())return fmtTime(ts);
+  return d.toLocaleDateString("vi-VN",{day:"2-digit",month:"2-digit"});
+}
+async function loadAiThreads(){
+  if(!peer||peer.username!=="laiber")return;
+  try{
+    var data=await api("/api/ai/threads");
+    aiThreads=data.threads||[];
+    renderThreadDrawer(data.default_count||0);
+  }catch(e){}
+}
+function renderThreadDrawer(defCount){
+  var box=$("tdList");if(!box)return;
+  var html='<button type="button" class="tdItem'+(activeThreadId==="default"?" on":"")+'" data-tid="default">'
+    +'<div class="tdInfo"><b>Cuộc trò chuyện chính</b><small>'+(defCount||0)+' tin nhắn cũ</small></div></button>';
+  aiThreads.forEach(function(t){
+    html+='<div class="tdItem'+(activeThreadId===t.id?" on":"")+'" data-tid="'+esc(t.id)+'">'
+      +'<div class="tdInfo"><b>'+esc(t.title||"Cuộc trò chuyện mới")+'</b><small>'+fmtShortDate(t.updated_at)+' · '+(t.msg_count||0)+' tin</small></div>'
+      +'<button type="button" class="tdDel" data-del-tid="'+esc(t.id)+'" title="Xoá cuộc trò chuyện" aria-label="Xoá">'+SVG_TRASH+'</button>'
+      +'</div>';
+  });
+  box.innerHTML=html;
+  Array.prototype.forEach.call(box.querySelectorAll("[data-tid]"),function(el){
+    el.onclick=function(ev){
+      if(ev.target.closest("[data-del-tid]"))return;
+      switchAiThread(el.dataset.tid);
+      $("threadDrawer").classList.remove("show");
+    };
+  });
+  Array.prototype.forEach.call(box.querySelectorAll("[data-del-tid]"),function(btn){
+    btn.onclick=async function(ev){
+      ev.stopPropagation();
+      var tid=btn.dataset.delTid;
+      try{
+        await api("/api/ai/threads?id="+encodeURIComponent(tid),{method:"DELETE"});
+        delete chatCache[peer.id+":"+tid];
+        if(activeThreadId===tid)switchAiThread("default");
+        toast("Đã xoá cuộc trò chuyện");
+        loadAiThreads();
+      }catch(e){toast(e.message)}
+    };
+  });
+}
+async function createNewAiChat(){
+  if(!peer||peer.username!=="laiber")return;
+  try{
+    var data=await api("/api/ai/threads",{method:"POST",body:JSON.stringify({title:"Cuộc trò chuyện mới"})});
+    if(data.thread&&data.thread.id){
+      $("threadDrawer").classList.remove("show");
+      await loadAiThreads();
+      switchAiThread(data.thread.id);
+      toast("Đã tạo cuộc trò chuyện mới");
+    }
+  }catch(e){toast(e.message||"Không tạo được chat mới")}
+}
+function switchAiThread(tid){
+  if(peer)cacheCurrent();
+  activeThreadId=tid||"default";
+  try{localStorage.setItem("lc_ai_thread",activeThreadId)}catch(e){}
+  lastId=0;firstId=0;hasMore=false;replyTo=null;
+  $("replyBar").classList.remove("show");
+  showAiThinking(false);
+  var cached=chatCache[cacheKey()];
+  $("msgsInner").innerHTML=cached?cached.html:"";
+  $("newMsgBtn").classList.remove("show","hasNew");
+  if(cached){lastId=cached.lastId;firstId=cached.firstId;hasMore=cached.hasMore;bindBubbleMedia();refreshLayout();scrollBottom(false)}
+  loadMessages(false).then(function(){if(window.innerWidth>768)$("text").focus()});
+}
+$("newChatBtn").onclick=createNewAiChat;
+$("tdNewBtn").onclick=createNewAiChat;
+$("historyBtn").onclick=function(e){e.stopPropagation();$("threadDrawer").classList.toggle("show");if($("threadDrawer").classList.contains("show"))loadAiThreads()};
+
 /* Chat view lifecycle */
 function cacheCurrent(){
   if(!peer)return;
   var inner=$("msgsInner");
   var cloned=inner.cloneNode(true);
   var tb=cloned.querySelector("#aiThinkingRow");if(tb)tb.remove();
-  chatCache[peer.id]={html:cloned.innerHTML,lastId:lastId,firstId:firstId,hasMore:hasMore,readUpTo:readUpTo};
+  chatCache[cacheKey()]={html:cloned.innerHTML,lastId:lastId,firstId:firstId,hasMore:hasMore,readUpTo:readUpTo};
 }
 function openChat(u){
-  if(peer&&peer.id!==u.id)cacheCurrent();
+  if(peer&&(peer.id!==u.id))cacheCurrent();
   peer=u;lastId=0;firstId=0;hasMore=false;readUpTo=0;replyTo=null;
+  var isAi=u.username==="laiber";
+  if(isAi){try{activeThreadId=localStorage.getItem("lc_ai_thread")||"default"}catch(e){activeThreadId="default"}}
+  else{activeThreadId="default";$("canvasPane").classList.remove("show","full")}
+  $("aiTools").classList.toggle("show",isAi);
+  $("threadDrawer").classList.remove("show");
   $("replyBar").classList.remove("show");$("toolsPopover").classList.remove("show");
   $("chatSearch").classList.remove("show");
   pendingImages=[];pendingFiles=[];renderPreview();showAiThinking(false);
@@ -1153,12 +1445,11 @@ function openChat(u){
   $("placeholder").style.display="none";
   $("chatView").style.display="flex";
   $("peerName").textContent=u.display_name;
-  var isAi=u.username==="laiber";
   $("peerAiTick").innerHTML=isAi?SVG_VERIFIED:"";
   $("peerAiTick").style.display=isAi?"inline-flex":"none";
   setAvatar($("peerAvatar"),u);
   updatePeerStatus();
-  var cached=chatCache[u.id];
+  var cached=chatCache[cacheKey()];
   $("msgsInner").innerHTML=cached?cached.html:"";
   $("newMsgBtn").classList.remove("show","hasNew");
   if(cached){
@@ -1172,6 +1463,7 @@ function openChat(u){
   try{$("text").value=localStorage.getItem(draftKey())||""}catch(e){$("text").value=""}
   renderUsers();syncComposer();
   loadMessages(false).then(function(){if(!cached&&window.innerWidth>768)$("text").focus()});
+  if(isAi)loadAiThreads();
 }
 function showPeerTyping(on){
   if(!peer)return;
@@ -1208,26 +1500,39 @@ function renderAiWelcome(){
       +'<button type="button" class="chip" data-prompt="Chào Laiber, bạn có thể giúp gì cho mình?">Chào Laiber</button>'
       +'<button type="button" class="chip" data-prompt="Bây giờ là mấy giờ rồi?">Mấy giờ rồi?</button>'
       +'<button type="button" class="chip" data-prompt="Tính giúp mình 125 * 48">Tính 125 × 48</button>'
+      +'<button type="button" class="chip" data-prompt="Tạo đồng hồ web bằng Canvas để xem trước">Tạo đồng hồ Canvas</button>'
       +'<button type="button" class="chip" data-prompt="Cho mình ví dụ code JS">Ví dụ code</button>'
     +'</div>';
   inner.appendChild(w);
 }
 function removeAiWelcome(){var w=$("msgsInner").querySelector(".aiWelcome");if(w)w.remove()}
 function showAiThinking(on){
-  clearTimeout(aiWaitTimer);
+  clearTimeout(aiWaitTimer);clearInterval(aiTickTimer);
   var existing=$("aiThinkingRow");
-  if(!on){if(existing)existing.remove();return}
+  var pa=$("peerAvatar"),sb=$("sendBtn");
+  if(!on){
+    if(existing)existing.remove();
+    if(pa)pa.classList.remove("spinning");
+    if(sb){sb.classList.remove("busy");sb.innerHTML=SVG_SEND;sb.title="Gửi"}
+    return;
+  }
   if(!peer||peer.username!=="laiber")return;
   removeAiWelcome();
+  if(pa)pa.classList.add("spinning");
+  if(sb){sb.classList.add("busy");sb.innerHTML='<span class="aiSpinner white"></span>';sb.title="Đang chờ AI trả lời"}
   if(!existing){
+    aiWaitStart=Date.now();
     existing=document.createElement("div");
     existing.id="aiThinkingRow";
     existing.className="msgRow theirs hasTail";
-    existing.innerHTML='<div class="typingBubble"><div class="dotWave"><span></span><span></span><span></span></div><span>Laiber đang trả lời…</span></div>';
+    existing.innerHTML='<div class="typingBubble"><span class="aiSpinner"></span><span>Laiber đang suy nghĩ…</span><span class="aiTimer" id="aiTimer">0.0s</span></div>';
     $("msgsInner").appendChild(existing);
     scrollBottom(true);
   }
-  aiWaitTimer=setTimeout(function(){showAiThinking(false);showPeerTyping(false)},45000);
+  aiTickTimer=setInterval(function(){
+    var el=$("aiTimer");if(el)el.textContent=((Date.now()-aiWaitStart)/1000).toFixed(1)+"s";
+  },150);
+  aiWaitTimer=setTimeout(function(){showAiThinking(false);showPeerTyping(false)},60000);
 }
 
 /* Status ticks */
@@ -1276,7 +1581,7 @@ function safeUrl(u){
 }
 function inlineMd(raw){
   var codes=[];
-  var t=String(raw||"").replace(/\\x60([^\\x60\\n]+)\\x60/g,function(_,c){
+  var t=String(raw||"").replace(/\`([^\`\\n]+)\`/g,function(_,c){
     codes.push('<code class="inline">'+esc(c)+'</code>');
     return "\\u0000C"+(codes.length-1)+"\\u0000";
   });
@@ -1355,16 +1660,21 @@ function renderMdBlocks(chunk){
 function renderRich(text){
   text=String(text||"").replace(/\\r\\n/g,"\\n");
   // Handle unclosed fenced code block gracefully
-  var fenceCount=(text.match(/\\x60\\x60\\x60/g)||[]).length;
-  if(fenceCount%2===1)text+="\\n\\x60\\x60\\x60";
-  var parts=[],re=/\\x60\\x60\\x60([a-zA-Z0-9_+-]*)[ \\t]*\\n?([\\s\\S]*?)\\x60\\x60\\x60/g,last=0,m;
+  var fenceCount=(text.match(/\`\`\`/g)||[]).length;
+  if(fenceCount%2===1)text+="\\n\`\`\`";
+  var parts=[],re=/\`\`\`([a-zA-Z0-9_+-]*)[ \\t]*\\n?([\\s\\S]*?)\`\`\`/g,last=0,m;
   while((m=re.exec(text))){
     parts.push(renderMdBlocks(text.slice(last,m.index)));
     var lang=(m[1]||"text").toLowerCase(),code=m[2].replace(/\\n$/,"");
-    if(lang==="canvas"||lang==="html"){
-      parts.push('<div class="canvasCard"><div class="canvasCardHead"><span>Canvas · HTML Preview</span></div><small>Mở xem kết quả trực tiếp trong khung cô lập an toàn, sao chép hoặc tải về.</small><div class="canvasActions"><button type="button" class="canvasBtn primary" data-canvas="'+encodeURIComponent(code)+'">▶ Mở xem</button><button type="button" class="canvasBtn" data-copy="'+encodeURIComponent(code)+'">Copy code</button><button type="button" class="canvasBtn" data-download-canvas="'+encodeURIComponent(code)+'">Tải HTML</button></div></div>');
+    if(lang==="canvas"||lang==="html"||lang==="htm"){
+      parts.push('<div class="canvasCard"><div class="canvasCardHead"><span>Canvas · Live Preview</span></div><small>Mở khung chia đôi kiểu Gemini: xem trước trực tiếp, sửa code, xem Console lỗi hoặc tải về.</small><div class="canvasActions"><button type="button" class="canvasBtn primary" data-canvas="'+encodeURIComponent(code)+'" data-lang="'+esc(lang)+'">▶ Mở Canvas</button><button type="button" class="canvasBtn" data-canvas-code="'+encodeURIComponent(code)+'" data-lang="'+esc(lang)+'">Sửa code</button><button type="button" class="canvasBtn" data-copy="'+encodeURIComponent(code)+'">Copy</button><button type="button" class="canvasBtn" data-download-canvas="'+encodeURIComponent(code)+'">Tải HTML</button></div></div>');
     }else{
-      parts.push('<div class="codeblock"><div class="codehead"><span>'+esc(lang)+'</span><button type="button" data-copy="'+encodeURIComponent(code)+'">Copy</button></div><pre><code>'+highlightCode(code)+'</code></pre></div>');
+      var canRun=isPreviewableLang(lang);
+      parts.push('<div class="codeblock"><div class="codehead"><span>'+esc(lang)+'</span><div class="chBtns">'
+        +(canRun?'<button type="button" class="runBtn" data-canvas="'+encodeURIComponent(code)+'" data-lang="'+esc(lang)+'">▶ Xem trước</button>':"")
+        +'<button type="button" data-canvas-code="'+encodeURIComponent(code)+'" data-lang="'+esc(lang)+'">Canvas</button>'
+        +'<button type="button" data-copy="'+encodeURIComponent(code)+'">Copy</button>'
+        +'</div></div><pre><code>'+highlightCode(code)+'</code></pre></div>');
     }
     last=re.lastIndex;
   }
@@ -1389,7 +1699,8 @@ document.addEventListener("click",function(e){
   var ch=e.target.closest("[data-prompt]");
   if(ch&&peer){$("text").value=ch.dataset.prompt;syncComposer();$("composer").requestSubmit();return}
   var c=e.target.closest("[data-copy]");if(c){copyText(decodeURIComponent(c.dataset.copy),c);return}
-  var cv=e.target.closest("[data-canvas]");if(cv){var code=decodeURIComponent(cv.dataset.canvas);openPreview("Canvas Preview",code,code);return}
+  var cv=e.target.closest("[data-canvas]");if(cv){openCanvasPane(decodeURIComponent(cv.dataset.canvas),cv.dataset.lang||"html",null,"preview");return}
+  var cvc=e.target.closest("[data-canvas-code]");if(cvc){openCanvasPane(decodeURIComponent(cvc.dataset.canvasCode),cvc.dataset.lang||"text",null,"code");return}
   var dl=e.target.closest("[data-download-canvas]");
   if(dl){var code2=decodeURIComponent(dl.dataset.downloadCanvas),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([code2],{type:"text/html"}));a.download="laiber-canvas.html";a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},1000);return}
   var pv=e.target.closest("[data-preview-file]");if(pv){previewFile(pv.dataset.previewFile,pv.dataset.name,pv.dataset.mime);return}
@@ -1497,7 +1808,7 @@ function appendBubble(m,prepend){
   if(qm){quoteHtml='<div class="replyQuote"><b>Trả lời</b>'+esc(qm[1])+'</div>';bodyText=qm[2]}
 
   var imgSrc=m.image_data?("data:"+(m.image_mime||"image/jpeg")+";base64,"+m.image_data):(m.has_image&&m.id?"/api/image?id="+m.id:"");
-  var hasRichBlock=/\\x60\\x60\\x60|^\\|.*\\|$/m.test(bodyText);
+  var hasRichBlock=/\`\`\`|^\\|.*\\|$/m.test(bodyText);
   var caption=(bodyText&&bodyText!=="📷 Ảnh"&&!/^📎 /.test(bodyText))?renderRich(bodyText):"";
   if(caption&&bodyText.length>2500)caption='<div class="longWrap">'+caption+'</div><button type="button" class="moreBtn">Xem thêm</button>';
 
@@ -1542,7 +1853,8 @@ async function loadMessages(silent){
   try{
     var inner=$("msgsInner");
     var initial=!lastId&&!inner.querySelector(".msgRow");
-    var data=await api("/api/messages?with="+curPeerId+"&after="+lastId+"&limit="+(initial?70:100));
+    var tq=(peer.username==="laiber")?("&thread_id="+encodeURIComponent(activeThreadId)):"";
+    var data=await api("/api/messages?with="+curPeerId+"&after="+lastId+"&limit="+(initial?70:100)+tq);
     if(!peer||peer.id!==curPeerId)return;
     if(initial){inner.innerHTML=""}
     if(data.has_more!==undefined)hasMore=!!data.has_more;
@@ -1581,7 +1893,8 @@ async function loadOlder(){
   var box=$("msgs"),inner=$("msgsInner"),oldH=box.scrollHeight,oldTop=box.scrollTop,btn=$("loadOlder");
   if(btn)btn.textContent="Đang tải…";
   try{
-    var data=await api("/api/messages?with="+peer.id+"&before="+firstId+"&limit=70");
+    var tq=(peer.username==="laiber")?("&thread_id="+encodeURIComponent(activeThreadId)):"";
+    var data=await api("/api/messages?with="+peer.id+"&before="+firstId+"&limit=70"+tq);
     hasMore=!!data.has_more;
     var nodes=data.messages.filter(function(m){return !inner.querySelector('[data-id="'+m.id+'"]')});
     for(var i=nodes.length-1;i>=0;i--)appendBubble(nodes[i],true);
@@ -1628,6 +1941,7 @@ function queueSend(row){
     row.dataset.queued="";
     try{
       var payload={to:toId,text:row.dataset.text,client_id:row.dataset.clientId};
+      if(isAiPeer&&activeThreadId&&activeThreadId!=="default")payload.thread_id=activeThreadId;
       if(row.dataset.imageData)payload.image={mime:row.dataset.imageMime,data:row.dataset.imageData,width:Number(row.dataset.imageWidth)||null,height:Number(row.dataset.imageHeight)||null};
       if(row.dataset.fileData)payload.attachment={name:row.dataset.fileName,mime:row.dataset.fileMime,data:row.dataset.fileData};
       var data=await api("/api/messages",{method:"POST",body:JSON.stringify(payload)});
@@ -1659,9 +1973,9 @@ function insertTemplate(tpl){
   t.value=t.value.slice(0,start)+tpl+t.value.slice(t.selectionEnd||start);
   syncComposer();saveDraft();t.focus();
 }
-$("codeBtn").onclick=function(){insertTemplate("\\n\\x60\\x60\\x60js\\n// viết code ở đây\\nconsole.log('Laiber');\\n\\x60\\x60\\x60\\n");$("toolsPopover").classList.remove("show")};
-$("canvasBtn").onclick=function(){insertTemplate("\\n\\x60\\x60\\x60canvas\\n<!doctype html><style>body{font-family:sans-serif;background:#e8f3fd;display:grid;place-items:center;height:100vh;margin:0}h1{color:#2374d1}</style><h1>Canvas Laiber</h1>\\n\\x60\\x60\\x60\\n");$("toolsPopover").classList.remove("show")};
-$("mdBtn").onclick=function(){insertTemplate("\\n## Tiêu đề\\n**Chữ đậm**, \\x60code\\x60, [liên kết](https://example.com)\\n- Mục 1\\n- Mục 2\\n");$("toolsPopover").classList.remove("show")};
+$("codeBtn").onclick=function(){insertTemplate("\\n\`\`\`js\\n// viết code ở đây\\nconsole.log('Laiber');\\n\`\`\`\\n");$("toolsPopover").classList.remove("show")};
+$("canvasBtn").onclick=function(){insertTemplate("\\n\`\`\`canvas\\n<!doctype html><style>body{font-family:sans-serif;background:#e8f3fd;display:grid;place-items:center;height:100vh;margin:0}h1{color:#2374d1}</style><h1>Canvas Laiber</h1>\\n\`\`\`\\n");$("toolsPopover").classList.remove("show")};
+$("mdBtn").onclick=function(){insertTemplate("\\n## Tiêu đề\\n**Chữ đậm**, \`code\`, [liên kết](https://example.com)\\n- Mục 1\\n- Mục 2\\n");$("toolsPopover").classList.remove("show")};
 $("text").addEventListener("focus",function(){setTimeout(function(){scrollBottom(false)},260)});
 
 /* Lightbox */
@@ -1782,14 +2096,62 @@ if(window.visualViewport){
 </body>
 </html>`;
 
-async function loadBotHistory(env, botId, customerId, beforeMessageId, limit = 12) {
+let aiTablesReady=false;
+async function ensureAiTables(env){
+  if(aiTablesReady)return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_threads (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_ai_threads_user ON ai_threads(user_id, updated_at DESC)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_thread_map (message_id INTEGER PRIMARY KEY, thread_id TEXT NOT NULL)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_ai_tmap_thread ON ai_thread_map(thread_id, message_id)")
+  ]);
+  aiTablesReady=true;
+}
+function validThreadId(v){
+  const s=String(v||"").trim();
+  if(!s||s==="default")return null;
+  return /^[a-zA-Z0-9_-]{6,64}$/.test(s)?s:null;
+}
+function cleanThreadTitle(text){
+  const s=String(text||"").replace(/^>\s*↩[^\n]*\n+/,"").replace(/```[\s\S]*?```/g,"[Code]").replace(/[#*_`>~]+/g,"").replace(/\s+/g," ").trim();
+  return (s||"Cuộc trò chuyện mới").slice(0,48);
+}
+async function mapMessageThread(env,messageId,threadId,userId,titleHint){
+  if(!threadId||!messageId)return;
+  await ensureAiTables(env);
+  const now=Date.now();
+  await env.DB.prepare("INSERT OR REPLACE INTO ai_thread_map(message_id,thread_id) VALUES(?,?)").bind(messageId,threadId).run();
+  if(titleHint){
+    await env.DB.prepare("UPDATE ai_threads SET updated_at=?, title=CASE WHEN title='Cuộc trò chuyện mới' THEN ? ELSE title END WHERE id=? AND user_id=?")
+      .bind(now,cleanThreadTitle(titleHint),threadId,userId).run();
+  }else{
+    await env.DB.prepare("UPDATE ai_threads SET updated_at=? WHERE id=? AND user_id=?").bind(now,threadId,userId).run();
+  }
+}
+
+async function loadBotHistory(env, botId, customerId, beforeMessageId, limit = 12, threadId = null) {
   try {
-    const rows = await env.DB.prepare(
-      `SELECT sender_id, text FROM messages
-       WHERE ((sender_id=? AND receiver_id=?) OR (sender_id=? AND receiver_id=?))
-         AND id < ?
-       ORDER BY id DESC LIMIT ?`
-    ).bind(customerId, botId, botId, customerId, beforeMessageId, limit).all();
+    await ensureAiTables(env);
+    let rows;
+    if (threadId && threadId !== "default") {
+      rows = await env.DB.prepare(
+        `SELECT m.sender_id, m.text FROM messages m
+         JOIN ai_thread_map tm ON tm.message_id = m.id
+         WHERE tm.thread_id = ?
+           AND ((m.sender_id=? AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=?))
+           AND m.id < ?
+         ORDER BY m.id DESC LIMIT ?`
+      ).bind(threadId, customerId, botId, botId, customerId, beforeMessageId, limit).all();
+    } else {
+      rows = await env.DB.prepare(
+        `SELECT m.sender_id, m.text FROM messages m
+         LEFT JOIN ai_thread_map tm ON tm.message_id = m.id
+         WHERE tm.message_id IS NULL
+           AND ((m.sender_id=? AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=?))
+           AND m.id < ?
+         ORDER BY m.id DESC LIMIT ?`
+      ).bind(customerId, botId, botId, customerId, beforeMessageId, limit).all();
+    }
     return (rows.results || [])
       .reverse()
       .filter(r => r.text && !/^⏳ Mình nhận rồi, việc này cần xử lý kỹ hơn/.test(r.text))
@@ -1898,6 +2260,9 @@ async function laiberReply(env, text, name, history = [], imageInfo = null) {
       const disp = Number.isInteger(v) ? String(v) : String(Math.round(v * 1e6) / 1e6);
       return "Kết quả của phép tính:\n\n`" + a + " " + op + " " + b + "` = **" + disp + "**";
     }
+  }
+  if (/\b(tạo web|tao web|viết html|viet html|tạo game|tao game|giao diện|giao dien|canvas|đồng hồ|dong ho|preview)\b/.test(t)) {
+    return "Đây là **mẫu Canvas tương tác** để bạn xem thử trực tiếp ngay bên cạnh (chỉnh code hoặc bấm **Chạy lại** để test):\n\n```canvas\n<!doctype html>\n<html lang=\"vi\">\n<head>\n<meta charset=\"utf-8\">\n<style>\n  body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:linear-gradient(135deg,#e8f3fd,#dbeafe);color:#0f172a}\n  .card{background:#fff;padding:28px 32px;border-radius:20px;box-shadow:0 16px 40px rgba(37,99,235,.16);text-align:center;min-width:260px}\n  .time{font-size:40px;font-weight:700;letter-spacing:.04em;color:#2563eb;font-variant-numeric:tabular-nums}\n  .date{color:#64748b;font-size:14px;margin:6px 0 18px}\n  button{border:0;background:#2563eb;color:#fff;padding:10px 18px;border-radius:999px;font-weight:600;cursor:pointer}\n  button:hover{background:#1d4ed8}\n  .cnt{margin-top:12px;font-size:14px;color:#334155}\n</style>\n</head>\n<body>\n  <div class=\"card\">\n    <div class=\"time\" id=\"clock\">--:--:--</div>\n    <div class=\"date\" id=\"date\"></div>\n    <button id=\"btn\">Bấm thử +1</button>\n    <div class=\"cnt\">Số lần bấm: <b id=\"n\">0</b></div>\n  </div>\n  <script>\n    let n=0;\n    const tick=()=>{const d=new Date();document.getElementById('clock').textContent=d.toLocaleTimeString('vi-VN');document.getElementById('date').textContent=d.toLocaleDateString('vi-VN',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'});};\n    tick();setInterval(tick,1000);\n    document.getElementById('btn').onclick=()=>{n++;document.getElementById('n').textContent=n;console.log('Đã bấm lần',n);};\n  <\/script>\n</body>\n</html>\n```\n\n> Gắn secret `GEMINI_API_KEY` cho Worker là mình sẽ tự thiết kế và sinh web/game/app tuỳ ý theo đúng mô tả của bạn!";
   }
   if (/\b(code|html|canvas|ví dụ|example)\b/.test(t)) {
     return "Mình đang chạy ở **chế độ cơ bản** nên chưa tự sinh code tùy biến được. Tuy nhiên bạn có thể thử chèn khối code hoặc Canvas mẫu bằng nút **Công cụ (+)** ở thanh nhập tin nhắn.\n\nVí dụ:\n```js\nconst greeting = (name) => `Chào ${name}!`;\nconsole.log(greeting(\"" + name + "\"));\n```\n\n> Gắn secret `GEMINI_API_KEY` cho Worker là mình có thể viết, debug và giải thích code đầy đủ cho bạn!";
@@ -2221,32 +2586,98 @@ export default {
         await notifyUser(env,to,{type:"typing",from_id:me.id,at:Date.now()});
         return json({ok:true});
       }
+      if (path === "/api/ai/threads" && request.method === "GET") {
+        await ensureAiTables(env);
+        const laiberUser = await env.DB.prepare("SELECT id FROM users WHERE username='laiber'").first();
+        const threads = await env.DB.prepare(
+          `SELECT t.id, t.title, t.created_at, t.updated_at,
+             (SELECT COUNT(*) FROM ai_thread_map tm WHERE tm.thread_id = t.id) AS msg_count
+           FROM ai_threads t WHERE t.user_id=? ORDER BY t.updated_at DESC LIMIT 80`
+        ).bind(me.id).all();
+        let defaultCount = 0;
+        if (laiberUser) {
+          const dc = await env.DB.prepare(
+            `SELECT COUNT(*) AS c FROM messages m LEFT JOIN ai_thread_map tm ON tm.message_id=m.id
+             WHERE tm.message_id IS NULL AND ((m.sender_id=? AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=?))`
+          ).bind(me.id, laiberUser.id, laiberUser.id, me.id).first();
+          defaultCount = dc ? dc.c : 0;
+        }
+        return json({ ok: true, threads: threads.results || [], default_count: defaultCount });
+      }
+      if (path === "/api/ai/threads" && request.method === "POST") {
+        await ensureAiTables(env);
+        const b = await body(request);
+        const id = "t_" + Date.now().toString(36) + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
+        const title = cleanThreadTitle(b.title || "Cuộc trò chuyện mới");
+        const now = Date.now();
+        await env.DB.prepare("INSERT INTO ai_threads(id,user_id,title,created_at,updated_at) VALUES(?,?,?,?,?)")
+          .bind(id, me.id, title, now, now).run();
+        return json({ ok: true, thread: { id, title, created_at: now, updated_at: now, msg_count: 0 } });
+      }
+      if (path === "/api/ai/threads" && request.method === "PATCH") {
+        await ensureAiTables(env);
+        const b = await body(request);
+        const id = validThreadId(b.id);
+        if (!id) return json({ error: "Thread không hợp lệ" }, 400);
+        const title = cleanThreadTitle(b.title || "Cuộc trò chuyện mới");
+        await env.DB.prepare("UPDATE ai_threads SET title=?, updated_at=? WHERE id=? AND user_id=?")
+          .bind(title, Date.now(), id, me.id).run();
+        return json({ ok: true, id, title });
+      }
+      if (path === "/api/ai/threads" && request.method === "DELETE") {
+        await ensureAiTables(env);
+        const id = validThreadId(url.searchParams.get("id"));
+        if (!id) return json({ error: "Thread không hợp lệ" }, 400);
+        const own = await env.DB.prepare("SELECT id FROM ai_threads WHERE id=? AND user_id=?").bind(id, me.id).first();
+        if (!own) return json({ error: "Không tìm thấy cuộc trò chuyện" }, 404);
+        await env.DB.prepare("DELETE FROM messages WHERE id IN (SELECT message_id FROM ai_thread_map WHERE thread_id=?)").bind(id).run();
+        await env.DB.prepare("DELETE FROM ai_thread_map WHERE thread_id=?").bind(id).run();
+        await env.DB.prepare("DELETE FROM ai_threads WHERE id=? AND user_id=?").bind(id, me.id).run();
+        return json({ ok: true, id });
+      }
       if (path === "/api/messages" && request.method === "GET") {
         const withId = parseInt(url.searchParams.get("with") || "0", 10);
         const after = Math.max(0,parseInt(url.searchParams.get("after") || "0", 10)||0);
         const before = Math.max(0,parseInt(url.searchParams.get("before") || "0", 10)||0);
         const limit = Math.min(100,Math.max(1,parseInt(url.searchParams.get("limit") || "70", 10)||70));
+        const rawThread = url.searchParams.get("thread_id");
         if (!withId) return json({ error: "Thiếu người nhận" }, 400);
         await ensureImageTable(env);await ensureFileTables(env);await ensureIndexes(env);
+        let threadJoin = "", threadWhere = "", threadBind = [];
+        if (rawThread !== null && rawThread !== "") {
+          await ensureAiTables(env);
+          if (rawThread === "default") {
+            threadJoin = " LEFT JOIN ai_thread_map tm ON tm.message_id=m.id";
+            threadWhere = " AND tm.message_id IS NULL";
+          } else {
+            const tid = validThreadId(rawThread);
+            if (!tid) return json({ error: "Thread không hợp lệ" }, 400);
+            const own = await env.DB.prepare("SELECT id FROM ai_threads WHERE id=? AND user_id=?").bind(tid, me.id).first();
+            if (!own) return json({ messages: [], read_up_to: 0, has_more: false, next_before: 0 });
+            threadJoin = " JOIN ai_thread_map tm ON tm.message_id=m.id";
+            threadWhere = " AND tm.thread_id=?";
+            threadBind = [tid];
+          }
+        }
         const cols=`m.id,m.sender_id,m.receiver_id,m.text,m.created_at,m.read_at,m.client_id,
             CASE WHEN i.message_id IS NULL THEN 0 ELSE 1 END AS has_image,i.mime AS image_mime,i.width AS image_width,i.height AS image_height,
             CASE WHEN f.message_id IS NULL THEN 0 ELSE 1 END AS has_file,f.name AS file_name,f.mime AS file_mime,f.size AS file_size`;
         let rows,hasMore=false;
         if(before){
-          rows=await env.DB.prepare(`SELECT ${cols} FROM messages m LEFT JOIN message_images i ON i.message_id=m.id LEFT JOIN message_files f ON f.message_id=m.id
-            WHERE ((m.sender_id=? AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=?)) AND m.id<?
-            ORDER BY m.id DESC LIMIT ?`).bind(me.id,withId,withId,me.id,before,limit+1).all();
+          rows=await env.DB.prepare(`SELECT ${cols} FROM messages m${threadJoin} LEFT JOIN message_images i ON i.message_id=m.id LEFT JOIN message_files f ON f.message_id=m.id
+            WHERE ((m.sender_id=? AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=?))${threadWhere} AND m.id<?
+            ORDER BY m.id DESC LIMIT ?`).bind(me.id,withId,withId,me.id,...threadBind,before,limit+1).all();
           hasMore=rows.results.length>limit;rows.results=rows.results.slice(0,limit).reverse();
         }else if(!after){
           // Mở chat: lấy 70 tin MỚI NHẤT trước (như Telegram), kéo lên mới tải cũ.
-          rows=await env.DB.prepare(`SELECT ${cols} FROM messages m LEFT JOIN message_images i ON i.message_id=m.id LEFT JOIN message_files f ON f.message_id=m.id
-            WHERE ((m.sender_id=? AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=?))
-            ORDER BY m.id DESC LIMIT ?`).bind(me.id,withId,withId,me.id,limit+1).all();
+          rows=await env.DB.prepare(`SELECT ${cols} FROM messages m${threadJoin} LEFT JOIN message_images i ON i.message_id=m.id LEFT JOIN message_files f ON f.message_id=m.id
+            WHERE ((m.sender_id=? AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=?))${threadWhere}
+            ORDER BY m.id DESC LIMIT ?`).bind(me.id,withId,withId,me.id,...threadBind,limit+1).all();
           hasMore=rows.results.length>limit;rows.results=rows.results.slice(0,limit).reverse();
         }else{
-          rows=await env.DB.prepare(`SELECT ${cols} FROM messages m LEFT JOIN message_images i ON i.message_id=m.id LEFT JOIN message_files f ON f.message_id=m.id
-            WHERE ((m.sender_id=? AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=?)) AND m.id>?
-            ORDER BY m.id ASC LIMIT ?`).bind(me.id,withId,withId,me.id,after,limit).all();
+          rows=await env.DB.prepare(`SELECT ${cols} FROM messages m${threadJoin} LEFT JOIN message_images i ON i.message_id=m.id LEFT JOIN message_files f ON f.message_id=m.id
+            WHERE ((m.sender_id=? AND m.receiver_id=?) OR (m.sender_id=? AND m.receiver_id=?))${threadWhere} AND m.id>?
+            ORDER BY m.id ASC LIMIT ?`).bind(me.id,withId,withId,me.id,...threadBind,after,limit).all();
         }
         const hadUnread=rows.results.some(m=>m.sender_id===withId&&!m.read_at);
         await env.DB.prepare("UPDATE messages SET read_at=? WHERE sender_id=? AND receiver_id=? AND read_at IS NULL")
@@ -2318,22 +2749,29 @@ export default {
           queueInfo=await enqueueJob(env,res.meta.last_row_id,me.id,to,text,!!imageBytes,!!attachment,nowMs);
         }
         if (peer.username === "laiber" && me.username !== "laiber") {
+          const reqThreadId = validThreadId(b.thread_id);
+          if (reqThreadId) {
+            await ensureAiTables(env);
+            const ownT = await env.DB.prepare("SELECT id FROM ai_threads WHERE id=? AND user_id=?").bind(reqThreadId, me.id).first();
+            if (ownT) await mapMessageThread(env, res.meta.last_row_id, reqThreadId, me.id, text);
+          }
           await env.DB.prepare("UPDATE users SET last_seen=? WHERE id=?").bind(Date.now(), to).run();
-          await notifyUser(env, me.id, { type: "typing", from_id: to, at: Date.now() }).catch(() => {});
+          await notifyUser(env, me.id, { type: "typing", from_id: to, thread_id: reqThreadId, at: Date.now() }).catch(() => {});
           if(queueInfo&&queueInfo.lane==="heavy"){
             // Heavy work: acknowledge immediately with queue status, process in background.
             const statusText="⏳ Mình nhận rồi, việc này cần xử lý kỹ hơn nên mình đưa vào hàng đợi nền (vị trí "+queueInfo.queue_position+"). Xong mình nhắn ngay tại đây nhé.";
             const stTime=Date.now()+1;
             const st=await env.DB.prepare("INSERT INTO messages(sender_id,receiver_id,text,created_at,client_id) VALUES(?,?,?,?,?)")
               .bind(to,me.id,statusText,stTime,"job_status_"+res.meta.last_row_id).run();
-            await notifyMessage(env,{id:st.meta.last_row_id,sender_id:to,receiver_id:me.id,text:statusText,created_at:stTime,has_image:0});
+            if (reqThreadId) await mapMessageThread(env, st.meta.last_row_id, reqThreadId, me.id, null);
+            await notifyMessage(env,{id:st.meta.last_row_id,sender_id:to,receiver_id:me.id,text:statusText,created_at:stTime,thread_id:reqThreadId,has_image:0});
             const drain=drainBotQueue(env,to).catch(()=>{});
             if(ctx&&ctx.waitUntil)ctx.waitUntil(drain);else await drain;
           }else{
             // Fast lane: answer inline with conversation context; claim lock still prevents duplicates.
             const claimed=await claimJobs(env,to,"laiber-bot",1,res.meta.last_row_id);
             if(claimed.length){
-              const hist=await loadBotHistory(env,to,me.id,res.meta.last_row_id,12);
+              const hist=await loadBotHistory(env,to,me.id,res.meta.last_row_id,12,reqThreadId);
               const imgInfo=(imageBytes&&env.GEMINI_API_KEY)?{mime:imageMime,data:b64(imageBytes)}:null;
               let reply;
               if(attachment&&!env.GEMINI_API_KEY){
@@ -2347,7 +2785,8 @@ export default {
               const replyTime=Date.now()+1;
               const botRes=await env.DB.prepare("INSERT INTO messages(sender_id,receiver_id,text,created_at,client_id) VALUES(?,?,?,?,?)")
                 .bind(to, me.id, reply, replyTime,"job_"+res.meta.last_row_id).run();
-              await notifyMessage(env,{id:botRes.meta.last_row_id,sender_id:to,receiver_id:me.id,text:reply,created_at:replyTime,has_image:0});
+              if (reqThreadId) await mapMessageThread(env, botRes.meta.last_row_id, reqThreadId, me.id, null);
+              await notifyMessage(env,{id:botRes.meta.last_row_id,sender_id:to,receiver_id:me.id,text:reply,created_at:replyTime,thread_id:reqThreadId,has_image:0});
               await finishJob(env,to,res.meta.last_row_id,"laiber-bot");
             }
           }
