@@ -69,3 +69,10 @@ node laiber-staff.mjs revoke
 - `GET /api/staff/queue`, `GET /api/staff/metrics`: số queued/processing/done/failed, chờ lâu nhất, p50/p95 thời gian chờ và xử lý trong 1 giờ.
 - Câu cơ bản tới @laiber trả ngay (fast lane); việc nặng/file/code/canvas nhận trạng thái vị trí hàng đợi rồi xử lý nền tối đa 8 job đồng thời trong mỗi isolate, khóa D1 chống trùng giữa các isolate.
 - Giới hạn: 20 job chờ/khách, 500 job chờ toàn hệ thống, 60 tin/phút/người gửi, staff API 600 req/phút, claim 300/phút. Quá giới hạn trả 429 + `Retry-After`.
+
+## Trải nghiệm AI như chatbot (2026-12-28)
+- Trước khi trả lời việc nặng, bật trạng thái: `node laiber-staff.mjs typing <username> processing|writing_code|creating_image`, xong gửi tin (khách thấy ba chấm nhảy, tự tắt khi có tin mới) hoặc `typing <username> off`.
+- Gửi code dạng khung copy/tải: `node laiber-staff.mjs code <username> js app.js ./app.js`
+- Gửi canvas HTML preview/copy/tải: `node laiber-staff.mjs canvas <username> demo.html ./demo.html`
+- API tương đương: `POST /api/staff/typing {to_username,state}`, `POST /api/staff/reply {to_username,type:"code"|"canvas",language,filename,code}`.
+- PDF/file: server tự nhận diện mime theo magic bytes + đuôi file, giữ tên file gốc khi tải/preview; giới hạn 8MB/file.

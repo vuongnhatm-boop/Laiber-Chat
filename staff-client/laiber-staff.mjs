@@ -164,6 +164,13 @@ async function queue(){return api("/api/staff/queue?limit=50",{token:needToken()
 async function claim(limit=1){return api("/api/staff/claim",{method:"POST",token:needToken(),body:{worker_id:workerId(),limit:Number(limit)||1}});}
 async function jobAction(action,messageId){return api("/api/staff/"+action,{method:"POST",token:needToken(),body:{worker_id:workerId(),message_id:Number(messageId)}});}
 async function metrics(){return api("/api/staff/metrics",{token:needToken()});}
+async function typing(toUsername,state="processing"){
+  return api("/api/staff/typing",{method:"POST",token:needToken(),body:{to_username:toUsername,state}});
+}
+async function codeReply(toUsername,type,language,filename,filePath){
+  const code=fs.readFileSync(filePath,"utf8");
+  return api("/api/staff/reply",{method:"POST",token:needToken(),body:{to_username:toUsername,type,language,filename,code,client_id:clientId()}});
+}
 async function revoke() {
   console.log(JSON.stringify(await api("/api/staff/revoke", { method: "POST", token: needToken(), body: {} })));
   try { fs.unlinkSync(TOKEN_FILE); } catch {}
@@ -188,6 +195,9 @@ try {
   else if (cmd === "fail") console.log(JSON.stringify(await jobAction("fail",a)));
   else if (cmd === "heartbeat") console.log(JSON.stringify(await jobAction("heartbeat",a)));
   else if (cmd === "metrics") console.log(JSON.stringify(await metrics()));
+  else if (cmd === "typing") console.log(JSON.stringify(await typing(a,b||"processing")));
+  else if (cmd === "code") console.log(JSON.stringify(await codeReply(a,"code",b,rest[0],rest[1])));
+  else if (cmd === "canvas") console.log(JSON.stringify(await codeReply(a,"canvas","canvas",b,rest[0])));
   else if (cmd === "revoke") await revoke();
   else {
     console.error(`Dùng:
@@ -208,6 +218,9 @@ try {
   node laiber-staff.mjs fail <message_id>     # trả job về hàng đợi
   node laiber-staff.mjs heartbeat <message_id># gia hạn khóa 120s
   node laiber-staff.mjs metrics               # độ trễ p50/p95 + số job
+  node laiber-staff.mjs typing <username> [typing|processing|writing_code|creating_image|off]
+  node laiber-staff.mjs code <username> <language> <filename> <đường-dẫn-code>  # khung code copy/tải
+  node laiber-staff.mjs canvas <username> <filename> <đường-dẫn-html>          # canvas preview/copy/tải
   node laiber-staff.mjs revoke                # thu hồi token + xoá file local`);
     process.exit(cmd ? 2 : 0);
   }

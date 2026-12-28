@@ -43,3 +43,8 @@ Laiber Chat là web chat felt-puppet trắng–xanh chạy trên Cloudflare Work
 - `GET /api/staff/queue`, `GET /api/staff/metrics`: số queued/processing/done/failed, chờ lâu nhất, p50/p95 thời gian chờ và xử lý trong 1 giờ.
 - Câu cơ bản tới @laiber trả ngay (fast lane); việc nặng/file/code/canvas nhận trạng thái vị trí hàng đợi rồi xử lý nền tối đa 8 job đồng thời trong mỗi isolate, khóa D1 chống trùng giữa các isolate.
 - Giới hạn: 20 job chờ/khách, 500 job chờ toàn hệ thống, 60 tin/phút/người gửi, staff API 600 req/phút, claim 300/phút. Quá giới hạn trả 429 + `Retry-After`.
+
+## AI chatbot UX (2026-12-28)
+Khi nhắn với @laiber/staff, giao diện theo chuẩn chatbot AI: chữ chạy streaming + nút Dừng, ba chấm "đang xử lý/đang viết code/đang tạo ảnh", gợi ý câu hỏi, Tạo lại, Sửa/Thu hồi tin của mình, Trả lời trích dẫn, Copy, Đọc giọng nói (TTS vi-VN), nhập giọng nói 🎤 (Web Speech, Chrome), ghim tin, tìm trong cuộc trò chuyện, lịch sử tải dần, dark mode 🌙, bảng Markdown + công thức `$...$`/`$$...$$`, code block Copy/Tải file, canvas Mở preview/Copy/Tải HTML, PDF preview giữ đúng tên + mime (server sniff magic bytes).
+Staff: `POST /api/staff/typing {to_username,state}`, `POST /api/staff/reply {type:"code"|"canvas",language,filename,code}`; client có lệnh `typing/code/canvas`.
+Giới hạn: @laiber vẫn chế độ cơ bản nếu chưa gắn secret API AI (GEMINI_API_KEY); streaming là hiệu ứng hiển thị phía client, chưa phải token-stream từ model; voice phụ thuộc trình duyệt.
