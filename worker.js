@@ -1897,7 +1897,7 @@ function fmtShortDate(ts){
   return d.toLocaleDateString("vi-VN",{day:"2-digit",month:"2-digit"});
 }
 async function loadAiThreads(){
-  if(!peer||peer.username!=="laiber")return;
+  if(!peer||!isStaff(peer))return;
   try{
     var data=await api("/api/ai/threads");
     aiThreads=data.threads||[];
@@ -1937,7 +1937,7 @@ function renderThreadDrawer(defCount){
   });
 }
 async function createNewAiChat(){
-  if(!peer||peer.username!=="laiber")return;
+  if(!peer||!isStaff(peer))return;
   try{
     var data=await api("/api/ai/threads",{method:"POST",body:JSON.stringify({title:"Cuộc trò chuyện mới"})});
     if(data.thread&&data.thread.id){
@@ -2031,7 +2031,7 @@ $("backBtn").onclick=function(){
 
 /* AI Welcome & Thinking indicator */
 function renderAiWelcome(){
-  if(!peer||peer.username!=="laiber")return;
+  if(!peer||!isStaff(peer))return;
   var inner=$("msgsInner");
   if(inner.querySelector(".msgRow")||inner.querySelector(".aiWelcome"))return;
   var w=document.createElement("div");
@@ -2063,7 +2063,7 @@ function showAiThinking(on){
     if(asb){asb.innerHTML=SVG_UP;asb.title="Gửi"}
     return;
   }
-  if(!peer||peer.username!=="laiber")return;
+  if(!peer||!isStaff(peer))return;
   removeAiWelcome();
   if(pa)pa.classList.add("spinning");
   if(dots)dots.classList.add("gen");
@@ -2535,7 +2535,7 @@ function syncComposer(){
 $("text").addEventListener("input",function(){
   saveDraft();syncComposer();
   var now=Date.now();
-  if(peer&&peer.username!=="laiber"&&now-lastTypingSent>2200){lastTypingSent=now;api("/api/typing",{method:"POST",body:JSON.stringify({to:peer.id})}).catch(function(){})}
+  if(peer&&!isStaff(peer)&&now-lastTypingSent>2200){lastTypingSent=now;api("/api/typing",{method:"POST",body:JSON.stringify({to:peer.id})}).catch(function(){})}
 });
 function insertTemplate(tpl){
   var t=$("text"),start=t.selectionStart||t.value.length;
@@ -3205,7 +3205,13 @@ export default {
           if(imageBytes){await ensureImageTable(env);await env.DB.prepare("INSERT OR IGNORE INTO message_images(message_id,mime,data,width,height,size,created_at) VALUES(?,?,?,?,?,?,?)").bind(res.meta.last_row_id,imageMime,imageBytes,imageWidth,imageHeight,imageBytes.length,nowMs).run();}
           if(attachment)await storeFile(env,res.meta.last_row_id,attachment,nowMs);
           if(b.mark_read!==false)await env.DB.prepare("UPDATE messages SET read_at=? WHERE sender_id=? AND receiver_id=? AND read_at IS NULL").bind(Date.now(),to,staff.id).run();
-          await notifyMessage(env,{id:res.meta.last_row_id,sender_id:staff.id,receiver_id:to,text,created_at:nowMs,client_id:clientId,has_image:imageBytes?1:0,has_file:attachment?1:0,file_name:attachment?attachment.name:null,file_mime:attachment?attachment.mime:null,file_size:attachment?attachment.bytes.length:null});
+          let replyThreadId=null;
+          try{
+            await ensureAiTables(env);
+            const lt=await env.DB.prepare("SELECT tm.thread_id FROM messages m JOIN ai_thread_map tm ON tm.message_id=m.id WHERE m.sender_id=? AND m.receiver_id=? ORDER BY m.id DESC LIMIT 1").bind(to,staff.id).first();
+            if(lt&&lt.thread_id){replyThreadId=lt.thread_id;await mapMessageThread(env,res.meta.last_row_id,replyThreadId,to,null);}
+          }catch(e){}
+          await notifyMessage(env,{id:res.meta.last_row_id,sender_id:staff.id,receiver_id:to,text,created_at:nowMs,client_id:clientId,thread_id:replyThreadId,has_image:imageBytes?1:0,has_file:attachment?1:0,file_name:attachment?attachment.name:null,file_mime:attachment?attachment.mime:null,file_size:attachment?attachment.bytes.length:null});
           let jobDone=false;
           try{
             await ensureQueue(env);
@@ -3616,11 +3622,18 @@ export default {
             .bind(res.meta.last_row_id, imageMime, imageBytes, imageWidth, imageHeight, imageBytes.length, nowMs).run();
         }
         if(attachment)await storeFile(env,res.meta.last_row_id,attachment,nowMs);
-        const reqThreadId = (supportPeer && !isStaffUsername(me.username, env)) ? validThreadId(b.thread_id) : null;
+        let reqThreadId = (supportPeer && !isStaffUsername(me.username, env)) ? validThreadId(b.thread_id) : null;
         if (reqThreadId) {
           await ensureAiTables(env);
           const ownT = await env.DB.prepare("SELECT id FROM ai_threads WHERE id=? AND user_id=?").bind(reqThreadId, me.id).first();
           if (ownT) await mapMessageThread(env, res.meta.last_row_id, reqThreadId, me.id, text);
+          else reqThreadId = null;
+        } else if (isStaffUsername(me.username, env) && !isStaffUsername(peer.username, env)) {
+          try {
+            await ensureAiTables(env);
+            const lt = await env.DB.prepare("SELECT tm.thread_id FROM messages m JOIN ai_thread_map tm ON tm.message_id=m.id WHERE m.sender_id=? AND m.receiver_id=? ORDER BY m.id DESC LIMIT 1").bind(to, me.id).first();
+            if (lt && lt.thread_id) { reqThreadId = lt.thread_id; await mapMessageThread(env, res.meta.last_row_id, reqThreadId, to, null); }
+          } catch (e) {}
         }
         await notifyMessage(env,{id:res.meta.last_row_id,sender_id:me.id,receiver_id:to,text,created_at:nowMs,client_id:clientId,thread_id:reqThreadId,has_image:imageBytes?1:0,has_file:attachment?1:0,file_name:attachment?attachment.name:null,file_mime:attachment?attachment.mime:null,file_size:attachment?attachment.bytes.length:null});
         let queueInfo=null;
