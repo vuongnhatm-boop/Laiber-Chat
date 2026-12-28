@@ -760,7 +760,8 @@ html[data-theme="dark"] .user.on .badge{background:#fff;color:var(--accent)}
 .aiTimer{font-size:11.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;margin-left:auto}
 .thinkLive{display:flex;flex-direction:column;gap:5px;padding:10px 14px;background:var(--bubble-in);border:1px solid var(--border);border-radius:16px;border-bottom-left-radius:4px;box-shadow:var(--bubble-shadow);min-width:230px;max-width:min(86%,380px)}
 .thinkTop{display:flex;align-items:center;gap:8px}
-.thinkText{font-size:13.5px;font-weight:600;background:linear-gradient(90deg,var(--ink-2) 0%,var(--accent) 45%,var(--ink-2) 90%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:thinkShimmer 2.2s linear infinite}
+.thinkText{font-size:13.5px;font-weight:600;color:var(--ink)}
+@supports (-webkit-background-clip: text){.thinkText{background:linear-gradient(90deg,var(--ink-2) 0%,var(--accent) 45%,var(--ink-2) 90%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:thinkShimmer 2.2s linear infinite}}
 @keyframes thinkShimmer{0%{background-position:120% 0}100%{background-position:-100% 0}}
 .thinkSub{font-size:12px;color:var(--ink-3);padding-left:26px;line-height:1.35;transition:opacity .2s}
 .thinkBox{margin:0 0 8px;border-left:2.5px solid rgba(var(--accent-rgb),0.55);background:rgba(var(--accent-rgb),0.06);border-radius:0 10px 10px 0;padding:6px 10px;font-size:12.5px;color:var(--ink-2)}
@@ -1537,8 +1538,8 @@ function connectWs(){
       if(data.type==="message"&&peer&&(m.sender_id===peer.id||m.receiver_id===peer.id)&&m.id){
         var isAiPeer=isStaff(peer);
         if(isAiPeer&&m.thread_id&&activeThreadId!=="default"&&m.thread_id!==activeThreadId)return;
-        if(m.sender_id===peer.id&&isAiPeer&&!/^⏳ Mình nhận rồi/.test(m.text||"")){
-          showAiThinking(false);showPeerTyping(false);
+        if(m.sender_id===peer.id&&isAiPeer&&!/^⏳ Mình nhận rồi/.test(m.text||"")&&(!aiLastUserMsgId||m.id>aiLastUserMsgId)){
+          aiStoppedByUser=false;showAiThinking(false);showPeerTyping(false);
           if(window.innerWidth>1024&&m.text){
             var cm=String(m.text).match(/\`\`\`(canvas|html|htm)[ \\t]*\\n([\\s\\S]*?)\`\`\`/i);
             if(cm)openCanvasPane(cm[2].replace(/\\n$/,""),cm[1],"Canvas · LAI","preview");
@@ -1859,7 +1860,7 @@ $("cvVpToggle").onclick=function(){
   this.textContent=on?"🖥 Khung Desktop":"📱 Khung Mobile";
   $("cvMenu").classList.remove("show");
 };
-var canvasModeOn=false,aiModelName="LAI",aiBusy=false;
+var canvasModeOn=false,aiModelName="LAI",aiBusy=false,aiLastUserMsgId=0,aiStoppedByUser=false;
 var SVG_UP='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
 function syncCanvasModeUi(){
   var isAi=peer&&isStaff(peer);
@@ -1891,7 +1892,7 @@ Array.prototype.forEach.call(document.querySelectorAll("#aiModelMenu button"),fu
   };
 });
 $("aiSendBtn").onclick=function(){
-  if(aiBusy){showAiThinking(false);showPeerTyping(false);toast("Đã dừng chờ");return}
+  if(aiBusy){aiStoppedByUser=true;showAiThinking(false);showPeerTyping(false);toast("Đã dừng chờ");return}
   $("composer").requestSubmit();
 };
 
@@ -1958,7 +1959,7 @@ function switchAiThread(tid){
   if(peer)cacheCurrent();
   activeThreadId=tid||"default";
   try{localStorage.setItem("lc_ai_thread",activeThreadId)}catch(e){}
-  lastId=0;firstId=0;hasMore=false;replyTo=null;
+  lastId=0;firstId=0;hasMore=false;replyTo=null;aiLastUserMsgId=0;aiStoppedByUser=false;
   $("replyBar").classList.remove("show");
   showAiThinking(false);
   var cached=chatCache[cacheKey()];
@@ -1981,7 +1982,7 @@ function cacheCurrent(){
 }
 function openChat(u){
   if(peer&&(peer.id!==u.id))cacheCurrent();
-  peer=u;lastId=0;firstId=0;hasMore=false;readUpTo=0;replyTo=null;
+  peer=u;lastId=0;firstId=0;hasMore=false;readUpTo=0;replyTo=null;aiLastUserMsgId=0;aiStoppedByUser=false;
   var isAi=isStaff(u);
   if(isAi){try{activeThreadId=localStorage.getItem("lc_ai_thread")||"default"}catch(e){activeThreadId="default"}}
   else{activeThreadId="default";closeCanvasPane()}
@@ -2083,6 +2084,9 @@ function showAiThinking(on){
     existing.id="aiThinkingRow";
     existing.className="msgRow theirs hasTail";
     existing.innerHTML='<div class="thinkLive"><div class="thinkTop"><span class="aiSpinner"></span><span class="thinkText">'+esc((peer&&peer.display_name)||"LAI")+' đang suy nghĩ</span><span class="aiTimer" id="aiTimer">0.0s</span></div><div class="thinkSub" id="aiThinkStage">'+esc(stages[0])+'</div></div>';
+    $("msgsInner").appendChild(existing);
+    scrollBottom(true);
+  }else{
     $("msgsInner").appendChild(existing);
     scrollBottom(true);
   }
@@ -2450,7 +2454,7 @@ async function loadMessages(silent){
       var dup=m.client_id&&inner.querySelector('[data-client-id="'+m.client_id+'"]');
       if(dup){dup.dataset.id=m.id;if(dup.dataset.state==="sending"||dup.dataset.state==="failed"){dup.dataset.state="sent";statusText(dup)}return}
       if(inner.querySelector('[data-id="'+m.id+'"]'))return;
-      if(m.sender_id===curPeerId&&isStaff(peer)&&!/^⏳ Mình nhận rồi/.test(m.text||"")){showAiThinking(false);showPeerTyping(false)}
+      if(m.sender_id===curPeerId&&isStaff(peer)&&!/^⏳ Mình nhận rồi/.test(m.text||"")&&(!aiLastUserMsgId||m.id>aiLastUserMsgId)){aiStoppedByUser=false;showAiThinking(false);showPeerTyping(false)}
       removeAiWelcome();
       appendBubble(m);added=true;
     });
@@ -2458,6 +2462,13 @@ async function loadMessages(silent){
     markSeen();
     if(added)refreshLayout();
     if(initial&&!data.messages.length&&isStaff(peer))renderAiWelcome();
+    if(isStaff(peer)&&!aiStoppedByUser){
+      var allRows=Array.prototype.slice.call(inner.querySelectorAll(".msgRow")).filter(function(r){return r.id!=="aiThinkingRow"});
+      var lastRow=allRows.length?allRows[allRows.length-1]:null;
+      if(lastRow&&Number(lastRow.dataset.sender)===me.id&&(Date.now()-Number(lastRow.dataset.at||0))<90000){
+        if(!$("aiThinkingRow"))showAiThinking(true);
+      }
+    }
     cacheCurrent();
     if(data.messages.length){
       if(nearBottom||!silent){scrollBottom(false);$("newMsgBtn").classList.remove("show","hasNew")}
@@ -2514,7 +2525,7 @@ function queueSend(row){
   row.dataset.state="sending";row.dataset.queued="1";statusText(row);
   var toId=Number(row.dataset.to);
   var isAiPeer=peer&&peer.id===toId&&isStaff(peer);
-  if(isAiPeer){showAiThinking(true);showPeerTyping(true)}
+  if(isAiPeer){aiStoppedByUser=false;showAiThinking(true);showPeerTyping(true)}
   sendQueue=sendQueue.then(async function(){
     row.dataset.queued="";
     try{
@@ -2526,6 +2537,7 @@ function queueSend(row){
       if(row.dataset.fileData)payload.attachment={name:row.dataset.fileName,mime:row.dataset.fileMime,data:row.dataset.fileData};
       var data=await api("/api/messages",{method:"POST",body:JSON.stringify(payload)});
       row.dataset.id=data.id;lastId=Math.max(lastId,data.id);
+      if(isAiPeer)aiLastUserMsgId=Math.max(aiLastUserMsgId,data.id);
       row.dataset.state=data.id<=readUpTo?"seen":"sent";statusText(row);
       if(peer&&toId===peer.id)loadMessages(true);
       loadUsers(true);
