@@ -76,3 +76,8 @@ node laiber-staff.mjs revoke
 - Gửi canvas HTML preview/copy/tải: `node laiber-staff.mjs canvas <username> demo.html ./demo.html`
 - API tương đương: `POST /api/staff/typing {to_username,state}`, `POST /api/staff/reply {to_username,type:"code"|"canvas",language,filename,code}`.
 - PDF/file: server tự nhận diện mime theo magic bytes + đuôi file, giữ tên file gốc khi tải/preview; giới hạn 8MB/file.
+
+## Gửi HTML/ZIP/code trực tiếp
+- Lệnh `file <username> <đường-dẫn> [caption]` gửi multipart trực tiếp, dùng được cho `.html/.htm/.zip` và code (`.js/.ts/.py/.java/.c/.cpp/.php/.go/.rs/.sh/.sql`...), tối đa 8MB.
+- API thô: `POST /api/staff/reply` multipart với field `file`, `to_username`, `text`, `client_id`; JSON base64 cũ vẫn hỗ trợ.
+- Khách preview HTML an toàn (script tắt), tải file giữ đúng tên/mime.

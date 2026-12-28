@@ -274,6 +274,19 @@ function ipKey(request){
   return ip.includes(":")?ip.split(":").slice(0,3).join(":")+":/48":ip;
 }
 async function body(request){
+  const ct=(request.headers.get("Content-Type")||"").toLowerCase();
+  if(ct.includes("multipart/form-data")){
+    try{
+      const fd=await request.formData(),out={};
+      for(const [k,v] of fd.entries()){
+        if(v&&typeof v==="object"&&typeof v.arrayBuffer==="function"){
+          if(v.size>FILE_MAX_BYTES)throw Object.assign(new Error("File quá lớn (tối đa 8 MB)"),{status:413});
+          out._file={name:v.name||"file",mime:v.type||"application/octet-stream",bytes:new Uint8Array(await v.arrayBuffer())};
+        }else out[k]=v;
+      }
+      return out;
+    }catch(e){if(e.status)throw e;return {};}
+  }
   try{return await request.json();}catch{return {};}
 }
 
@@ -294,13 +307,14 @@ async function ensureFileTables(env){if(fileTableReady)return;
  ]);fileTableReady=true;}
 function cleanFileName(n){return String(n||"file").split(/[\\/]/).pop().replace(/[\u0000-\u001f<>:"|?*]/g,"_").slice(0,180)||"file";}
 function cleanMime(m){m=String(m||"application/octet-stream").toLowerCase().split(";")[0].trim();return /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(m)?m:"application/octet-stream";}
-const EXT_MIME={pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mp3:"audio/mpeg",wav:"audio/wav",ogg:"audio/ogg",txt:"text/plain",md:"text/markdown",html:"text/html",htm:"text/html",css:"text/css",js:"text/javascript",json:"application/json",csv:"text/csv",xml:"application/xml",zip:"application/zip",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"};
+const EXT_MIME={py:"text/x-python",ts:"text/typescript",tsx:"text/typescript",jsx:"text/javascript",java:"text/x-java-source",c:"text/x-c",h:"text/x-c",cpp:"text/x-c++",cc:"text/x-c++",cs:"text/x-csharp",php:"application/x-httpd-php",rb:"text/x-ruby",go:"text/x-go",rs:"text/x-rust",sh:"application/x-sh",sql:"application/sql",rar:"application/vnd.rar","7z":"application/x-7z-compressed",tar:"application/x-tar",gz:"application/gzip",pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mp3:"audio/mpeg",wav:"audio/wav",ogg:"audio/ogg",txt:"text/plain",md:"text/markdown",html:"text/html",htm:"text/html",css:"text/css",js:"text/javascript",json:"application/json",csv:"text/csv",xml:"application/xml",zip:"application/zip",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"};
 const MIME_EXT={"application/pdf":"pdf","image/png":"png","image/jpeg":"jpg","image/webp":"webp","image/gif":"gif","video/mp4":"mp4","audio/mpeg":"mp3","text/plain":"txt","text/markdown":"md","text/html":"html","application/json":"json","application/zip":"zip"};
 function sniffFile(name,mime,bytes){
  // Staff/client sometimes send octet-stream or filename "file": trust magic bytes + extension.
  let m=cleanMime(mime),n=cleanFileName(name);
  const head=String.fromCharCode(...bytes.slice(0,5));
  if(head.startsWith("%PDF-"))m="application/pdf";
+ else if(bytes.length>=4&&bytes[0]===0x50&&bytes[1]===0x4b&&((bytes[2]===3&&bytes[3]===4)||(bytes[2]===5&&bytes[3]===6)||(bytes[2]===7&&bytes[3]===8)))m="application/zip";
  else{const im=detectImageMime(bytes);if(im)m=im;}
  const ext=(n.match(/\.([a-z0-9]{1,8})$/i)||[])[1]?.toLowerCase();
  if((m==="application/octet-stream"||!mime)&&ext&&EXT_MIME[ext])m=EXT_MIME[ext];
@@ -308,8 +322,15 @@ function sniffFile(name,mime,bytes){
  return {name:n,mime:m};
 }
 async function parseAttachment(att){
- if(!att||!att.data)return null;
- const raw=String(att.data).replace(/^data:[^;]+;base64,/i,"").replace(/\s/g,"");
+ if(!att)return null;
+ if(att.bytes){
+   const bytes=att.bytes instanceof Uint8Array?att.bytes:new Uint8Array(att.bytes);
+   if(!bytes.length||bytes.length>FILE_MAX_BYTES)throw Object.assign(new Error("File quá lớn (tối đa 8 MB)"),{status:413});
+   const sf=sniffFile(att.name,att.mime,bytes);return {name:sf.name,mime:sf.mime,bytes};
+ }
+ const data=att.data||att.data_base64||att.content_base64||att.base64;
+ if(!data)return null;
+ const raw=String(data).replace(/^data:[^;]+;base64,/i,"").replace(/\s/g,"").replace(/-/g,"+").replace(/_/g,"/");
  if(!/^[A-Za-z0-9+/=]+$/.test(raw)||raw.length>Math.ceil(FILE_MAX_BYTES*4/3)+8)throw Object.assign(new Error("File quá lớn (tối đa 8 MB)"),{status:413});
  let bytes;try{bytes=unb64(raw);}catch{throw Object.assign(new Error("File không hợp lệ"),{status:400});}
  if(!bytes.length||bytes.length>FILE_MAX_BYTES)throw Object.assign(new Error("File quá lớn (tối đa 8 MB)"),{status:413});
@@ -537,11 +558,11 @@ html[data-theme="dark"] .head .st{color:var(--mut)}
   <div class="pinnedBar" id="pinnedBar"><span>📌</span><div id="pinnedText"></div><button type="button" id="pinnedClear" aria-label="Bỏ ghim tin">✕</button></div><div class="msgs" id="msgs"></div><button class="newmsg" id="newMsgBtn" type="button">↓ Tin mới</button>
   <div class="replyBar" id="replyBar"><span>↩</span><div id="replyText"></div><button type="button" id="replyCancel" aria-label="Huỷ trả lời">✕</button></div><div class="previewTray" id="previewTray" aria-label="Ảnh sắp gửi"></div>
   <div class="suggestRow" id="suggestRow"></div><div class="streamBar" id="streamBar"><span>✨ Laiber đang trả lời…</span><button type="button" id="streamStop">■ Dừng</button></div><div class="tools"><button type="button" id="codeBtn">&lt;/&gt; Code</button><button type="button" id="canvasBtn">🎨 Canvas</button><button type="button" id="mdBtn">✨ Markdown</button><span class="emojiRow"><button type="button" data-emoji="😊">😊</button><button type="button" data-emoji="❤️">❤️</button><button type="button" data-emoji="👍">👍</button><button type="button" data-emoji="😂">😂</button><button type="button" data-emoji="🔥">🔥</button></span><span class="charCount" id="charCount">0/20000</span></div>
-  <form class="composer" id="composer"><button class="attach" id="micBtn" type="button" aria-label="Nhập bằng giọng nói" title="Nhập bằng giọng nói">🎤</button><button class="attach" id="attachBtn" type="button" aria-label="Đính kèm file" title="Đính kèm file">📎</button><input id="imageInput" type="file" multiple hidden><textarea id="text" placeholder="Nhắn tin dài, dán ảnh/file Ctrl+V… Enter gửi, Shift+Enter xuống dòng" maxlength="20000" rows="1"></textarea><button class="send" id="sendBtn" type="submit" aria-label="Gửi tin nhắn">Gửi ➤</button></form>
+  <form class="composer" id="composer"><button class="attach" id="micBtn" type="button" aria-label="Nhập bằng giọng nói" title="Nhập bằng giọng nói">🎤</button><button class="attach" id="attachBtn" type="button" aria-label="Đính kèm file" title="Đính kèm file HTML, ZIP, code… (tối đa 8 MB/file)">📎</button><input id="imageInput" type="file" multiple hidden accept="*/*"><textarea id="text" placeholder="Nhắn tin dài, dán ảnh/file Ctrl+V… Enter gửi, Shift+Enter xuống dòng" maxlength="20000" rows="1"></textarea><button class="send" id="sendBtn" type="submit" aria-label="Gửi tin nhắn">Gửi ➤</button></form>
  </div>
 </section>
 </div></div>
-<div class="toast" id="toast" role="status"></div><div class="modal" id="previewModal" role="dialog" aria-label="Xem trước"><div class="modalBar"><b id="previewTitle">Xem trước</b><button type="button" id="previewCopy">Copy</button><button type="button" id="previewClose">Đóng ✕</button></div><iframe id="previewFrame" sandbox="allow-scripts" title="Canvas preview"></iframe><pre id="previewText" style="display:none"></pre></div>
+<div class="toast" id="toast" role="status"></div><div class="modal" id="previewModal" role="dialog" aria-label="Xem trước"><div class="modalBar"><b id="previewTitle">Xem trước</b><button type="button" id="previewCopy">Copy</button><button type="button" id="previewClose">Đóng ✕</button></div><iframe id="previewFrame" sandbox="" title="Xem trước an toàn"></iframe><pre id="previewText" style="display:none"></pre></div>
 <div class="lightbox" id="lightbox" role="dialog" aria-label="Xem ảnh lớn"><button id="lightboxClose" type="button" aria-label="Đóng ảnh">✕</button><img id="lightboxImg" alt="Ảnh trong cuộc trò chuyện"></div>
 <script>
 var mode="login",me=null,peer=null,lastId=0,pollTimer=null,usersCache=[],readUpTo=0,sendQueue=Promise.resolve(),lastSubmitText="",lastSubmitAt=0,authBusy=false,pendingImages=[],pendingFiles=[],previewCopyText="",ws=null,wsOpen=false,wsRetry=0,wsTimer=null,usersTimer=null,chatCache={},firstId=0,hasMore=false,loadingOlder=false,replyTo=null,typingTimer=0,lastTypingSent=0,usersLoadTimer=null,pinned={};try{pinned=JSON.parse(localStorage.getItem("lc_pinned")||"{}")}catch(e){}
@@ -571,7 +592,7 @@ document.addEventListener("contextmenu",function(e){
 async function api(path,opts){
  var r,ctl=(typeof AbortController!=="undefined")?new AbortController():null,timer=null;
  if(ctl)timer=setTimeout(function(){ctl.abort()},120000);
- try{r=await fetch(path,Object.assign({headers:{"Content-Type":"application/json"}},opts||{},ctl?{signal:ctl.signal}:{}))}
+ var isForm=(typeof FormData!=="undefined"&&opts&&opts.body instanceof FormData);try{r=await fetch(path,Object.assign(isForm?{}:{headers:{"Content-Type":"application/json"}},opts||{},ctl?{signal:ctl.signal}:{}))}
  catch(e){var ne=new Error("Mạng yếu, chưa kết nối được. Nội dung vẫn được giữ, thử lại nhé.");ne.network=true;throw ne}
  finally{if(timer)clearTimeout(timer)}
  var data={};try{data=await r.json()}catch(e){}
@@ -798,9 +819,9 @@ function renderRich(text){
  parts.push(mdBlock(text.slice(last)));
  return '<div class="rich">'+parts.join("")+'</div>';
 }
-function openPreview(title,html,text){
+function openPreview(title,html,text,allowScripts){
  $("previewTitle").textContent=title;previewCopyText=text||html||"";
- if(html!==null){$("previewFrame").style.display="block";$("previewText").style.display="none";$("previewFrame").srcdoc=html;}
+ if(html!==null){$("previewFrame").style.display="block";$("previewText").style.display="none";$("previewFrame").setAttribute("sandbox",allowScripts?"allow-scripts":"");$("previewFrame").srcdoc=html;}
  else{$("previewFrame").style.display="none";$("previewText").style.display="block";$("previewText").textContent=text||"";}
  $("previewModal").classList.add("show");
 }
@@ -812,7 +833,7 @@ function copyText(t,btn){
 }
 document.addEventListener("click",function(e){
  var c=e.target.closest("[data-copy]");if(c){copyText(decodeURIComponent(c.dataset.copy),c);return}
- var cv=e.target.closest("[data-canvas]");if(cv){var code=decodeURIComponent(cv.dataset.canvas);openPreview("🎨 Canvas",code,code);return}
+ var cv=e.target.closest("[data-canvas]");if(cv){var code=decodeURIComponent(cv.dataset.canvas);openPreview("🎨 Canvas",code,code,true);return}
 
  var dl=e.target.closest("[data-download-canvas]");
  if(dl){var code2=decodeURIComponent(dl.dataset.downloadCanvas),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([code2],{type:"text/html"}));a.download="laiber-canvas.html";a.click();setTimeout(function(){URL.revokeObjectURL(a.href)},1000);return}
@@ -840,7 +861,7 @@ async function previewFile(id,name,mime){
  try{
   var r=await fetch("/api/file?id="+id);if(!r.ok)throw new Error("Không mở được file");
   var text=await r.text();
-  if(mime==="text/html"||/\\.html?$/i.test(name))openPreview(name,text,text);
+  if(mime==="text/html"||/\\.html?$/i.test(name))openPreview(name+" — xem an toàn, script tắt",text,text,false);
   else openPreview(name,null,text.slice(0,300000));
  }catch(e){alert(e.message)}
 }
@@ -1038,8 +1059,14 @@ function queueSend(div){
   try{
    var payload={to:Number(div.dataset.to),text:div.dataset.text,client_id:div.dataset.clientId};
    if(div.dataset.imageData)payload.image={mime:div.dataset.imageMime,data:div.dataset.imageData,width:Number(div.dataset.imageWidth)||null,height:Number(div.dataset.imageHeight)||null};
-   if(div.dataset.fileData)payload.attachment={name:div.dataset.fileName,mime:div.dataset.fileMime,data:div.dataset.fileData};
-   var data=await api("/api/messages",{method:"POST",body:JSON.stringify(payload)});
+   var data;
+   if(div.dataset.fileData){
+    var bin=atob(div.dataset.fileData),bytes=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+    var fd=new FormData();fd.append("to",String(payload.to));fd.append("text",payload.text||"");fd.append("client_id",payload.client_id);
+    fd.append("file",new Blob([bytes],{type:div.dataset.fileMime||"application/octet-stream"}),div.dataset.fileName||"file");
+    data=await api("/api/messages",{method:"POST",body:fd});
+   }else data=await api("/api/messages",{method:"POST",body:JSON.stringify(payload)});
    div.dataset.id=data.id;lastId=Math.max(lastId,data.id);
    div.dataset.state=data.id<=readUpTo?"seen":"sent";statusText(div);
    if(peer&&Number(div.dataset.to)===peer.id)loadMessages(true);
@@ -1186,9 +1213,9 @@ export default {
     const path = url.pathname;
     try {
       if (path === "/" || path === "/index.html") {
-        const etag='"lc-'+HTML.length+'-20261228ai2"';
-        if(request.headers.get("If-None-Match")===etag)return new Response(null,{status:304,headers:{"ETag":etag,"Cache-Control":"public, max-age=60, stale-while-revalidate=86400"}});
-        return new Response(HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=60, stale-while-revalidate=86400", "ETag": etag } });
+        const etag='"lc-'+HTML.length+'-20261228files1"';
+        if(request.headers.get("If-None-Match")===etag)return new Response(null,{status:304,headers:{"ETag":etag,"Cache-Control":"no-cache, must-revalidate"}});
+        return new Response(HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache, must-revalidate", "ETag": etag } });
       }
       if (path === "/health") { let queue=null; try{await ensureQueue(env);const q=await env.DB.prepare("SELECT status,COUNT(*) AS c,MIN(created_at) AS oldest FROM support_jobs GROUP BY status").all();queue={};for(const r of q.results)queue[r.status]=r.c;queue.oldest_queued_wait_ms=queue.queued?Math.max(0,Date.now()-(q.results.find(r=>r.status==="queued")?.oldest||Date.now())):0;}catch(e){} return json({ ok: true, service: "laiber-chat", realtime: !!env.REALTIME, queue, capacity:{target_concurrent_customers:50,...QUEUE_LIMITS} }); }
 
@@ -1386,7 +1413,7 @@ export default {
             imageHeight=Number.isInteger(b.image.height)&&b.image.height>0&&b.image.height<=10000?b.image.height:null;
             if(!text)text="📷 Ảnh";
           }
-          let attachment=null;try{attachment=await parseAttachment(b.attachment);}catch(e){return json({error:e.message},e.status||400);}
+          let attachment=null;try{attachment=await parseAttachment(b.attachment||b._file);}catch(e){return json({error:e.message},e.status||400);}
           if(attachment&&!text)text="📎 "+attachment.name;
           if(!text)return json({error:"Tin nhắn trống"},400);
           const peer=await env.DB.prepare("SELECT id,username FROM users WHERE id=?").bind(to).first();
@@ -1586,7 +1613,7 @@ export default {
           imageHeight = Number.isInteger(b.image.height) && b.image.height>0 && b.image.height<=10000 ? b.image.height : null;
           if (!text) text = "📷 Ảnh";
         }
-        let attachment=null;try{attachment=await parseAttachment(b.attachment);}catch(e){return json({error:e.message},e.status||400);}
+        let attachment=null;try{attachment=await parseAttachment(b.attachment||b._file);}catch(e){return json({error:e.message},e.status||400);}
         if(attachment&&!text)text="📎 "+attachment.name;
         if (!text) return json({ error: "Tin nhắn trống" }, 400);
         const peer = await env.DB.prepare("SELECT id,username FROM users WHERE id=?").bind(to).first();

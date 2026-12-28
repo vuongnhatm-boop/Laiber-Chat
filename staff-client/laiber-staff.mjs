@@ -115,7 +115,7 @@ async function listenWs() {
   };
   connect();
 }
-const MIME={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mp3:"audio/mpeg",wav:"audio/wav",ogg:"audio/ogg",pdf:"application/pdf",zip:"application/zip",txt:"text/plain",md:"text/markdown",html:"text/html",css:"text/css",js:"text/javascript",json:"application/json",csv:"text/csv",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"};
+const MIME={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mp3:"audio/mpeg",wav:"audio/wav",ogg:"audio/ogg",pdf:"application/pdf",zip:"application/zip",txt:"text/plain",md:"text/markdown",html:"text/html",htm:"text/html",py:"text/x-python",ts:"text/typescript",tsx:"text/typescript",jsx:"text/javascript",java:"text/x-java-source",c:"text/x-c",cpp:"text/x-c++",cs:"text/x-csharp",php:"application/x-httpd-php",rb:"text/x-ruby",go:"text/x-go",rs:"text/x-rust",sh:"application/x-sh",sql:"application/sql",css:"text/css",js:"text/javascript",json:"application/json",csv:"text/csv",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"};
 async function reply(toUsername, text, filePath, asImage=false) {
   const body = { to_username: toUsername, text: text || "", client_id: clientId() };
   if (filePath) {
@@ -127,8 +127,16 @@ async function reply(toUsername, text, filePath, asImage=false) {
     } else {
       if (buf.length > 8 * 1024 * 1024) throw new Error("File >8MB.");
       const name = filePath.split(/[\\/]/).pop();
-      body.attachment = { name, mime: MIME[name.split(".").pop().toLowerCase()] || "application/octet-stream", data: buf.toString("base64") };
+      const mime = MIME[name.split(".").pop().toLowerCase()] || "application/octet-stream";
       if (!body.text) body.text = "📎 " + name;
+      // Multipart trực tiếp (HTML/ZIP/code): tránh base64/JSON dễ bị WAF chặn 403.
+      const fd = new FormData();
+      fd.append("to_username", toUsername); fd.append("text", body.text); fd.append("client_id", body.client_id);
+      fd.append("file", new Blob([buf], { type: mime }), name);
+      const res = await fetch(BASE + "/api/staff/reply", { method: "POST", headers: { Authorization: "Bearer " + needToken() }, body: fd, signal: AbortSignal.timeout(70000) });
+      const text = await res.text(); let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${data.error || text.slice(0, 200)}`);
+      console.log(JSON.stringify(data)); return;
     }
   }
   console.log(JSON.stringify(await api("/api/staff/reply", { method: "POST", token: needToken(), body })));
@@ -209,7 +217,7 @@ try {
   node laiber-staff.mjs listen-ws             # WebSocket (cần: npm i ws)
   node laiber-staff.mjs reply <username> <nội dung>
   node laiber-staff.mjs image <username> <đường-dẫn-ảnh> [caption]
-  node laiber-staff.mjs file <username> <đường-dẫn-file> [caption]  # mọi định dạng, tối đa 8MB
+  node laiber-staff.mjs file <username> <đường-dẫn-file> [caption]  # HTML/ZIP/code/mọi định dạng, multipart, tối đa 8MB
   node laiber-staff.mjs download-image <message_id> [đường-dẫn-ra]  # tải ảnh khách gửi cho staff
   node laiber-staff.mjs download-file <message_id> [đường-dẫn-ra]   # tải file/PDF khách gửi cho staff
   node laiber-staff.mjs queue                 # hàng đợi + metrics
