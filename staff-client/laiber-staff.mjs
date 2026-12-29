@@ -60,10 +60,11 @@ function needToken() {
   if (!t) { console.error("Chưa có token. Chạy: node laiber-staff.mjs login"); process.exit(2); }
   return t;
 }
+function validJobId(jobId){const n=Number(jobId);if(!Number.isInteger(n)||n<=0||n>9007199254740991)throw new Error("jobId/message_id phải là số nguyên dương.");return n;}
 const clientId = () => "staff-" + crypto.randomUUID().replaceAll("-", "").slice(0, 24);
 // client_id lưu theo job: retry do mạng lỗi dùng lại cùng id, server dedup không trùng tin.
 function jobClientId(jobId) {
-  if (!jobId) return clientId();
+  if (!jobId) return clientId(); jobId=validJobId(jobId);
   const dir = path.join(path.dirname(TOKEN_FILE), "client-ids");
   const f = path.join(dir, String(jobId) + ".txt");
   try { const old = fs.readFileSync(f, "utf8").trim(); if (/^[A-Za-z0-9_-]{8,64}$/.test(old)) return old; } catch {}
@@ -72,7 +73,7 @@ function jobClientId(jobId) {
   return id;
 }
 function clearJobClientId(jobId) {
-  if (!jobId) return;
+  if (!jobId) return; jobId=validJobId(jobId);
   try { fs.unlinkSync(path.join(path.dirname(TOKEN_FILE), "client-ids", String(jobId) + ".txt")); } catch {}
 }
 
@@ -145,7 +146,7 @@ async function reply(toUsername, text, filePath, asImage=false, jobId=null) {
   // khi khách gửi và tự tắt khi rep xong; đây là lớp dự phòng).
   try { await typing(toUsername, asImage ? "creating_image" : "processing"); } catch {}
   const body = { to_username: toUsername, text: text || "", client_id: jobClientId(jobId) };
-  if (jobId) { body.reply_to_message_id = Number(jobId); body.worker_id = workerId(); }
+  if (jobId) { jobId=validJobId(jobId); body.reply_to_message_id = jobId; body.worker_id = workerId(); }
   if (filePath) {
     const buf = fs.readFileSync(filePath);
     if (asImage) {
@@ -221,7 +222,7 @@ const workerId=()=>{if(process.env.LAIBER_STAFF_WORKER_ID)return process.env.LAI
 // Sau claim, client tự chạy tiến trình nền heartbeat mỗi 45s cho từng job
 // cho tới khi job xong/lỗi (heartbeat trả 409) hoặc rep xong thì dừng.
 const HB_DIR = path.join(path.dirname(TOKEN_FILE), "heartbeat");
-function startHeartbeat(messageId){
+function startHeartbeat(messageId){ messageId=validJobId(messageId);
   try{
     fs.mkdirSync(HB_DIR,{recursive:true,mode:0o700});
     const pidFile=path.join(HB_DIR,String(messageId)+".pid");
@@ -243,7 +244,7 @@ function procStart(pid){
     return stat.slice(stat.lastIndexOf(")")+2).split(" ")[19];
   }catch{ return null; }
 }
-function stopHeartbeat(messageId){
+function stopHeartbeat(messageId){ messageId=validJobId(messageId);
   try{const pidFile=path.join(HB_DIR,String(messageId)+".pid");
     const rec=JSON.parse(fs.readFileSync(pidFile,"utf8"));
     // Chỉ kill khi PID còn đúng tiến trình heartbeat cũ (start-time khớp),
@@ -252,7 +253,14 @@ function stopHeartbeat(messageId){
     fs.unlinkSync(pidFile);}catch{}
 }
 async function heartbeatLoop(messageId){
+  messageId=validJobId(messageId);
+  const maxHoldMs=Math.max(60000,Number(process.env.LAIBER_STAFF_MAX_HOLD_MS)||900000);
+  const deadline=Date.now()+maxHoldMs;
   for(;;){
+    if(Date.now()>=deadline){ // timeout tổng: trả job dù heartbeat còn sống
+      try{await jobAction("fail",messageId,{reported:false,error:"timeout tổng, trả job cho luồng khác"});}catch{}
+      stopHeartbeat(messageId);return;
+    }
     await new Promise(r=>setTimeout(r,45000));
     try{await jobAction("heartbeat",messageId);}
     catch{stopHeartbeat(messageId);return;}
@@ -266,7 +274,7 @@ async function claimAndWatch(limit,kind){
 async function queue(){return api("/api/staff/queue?limit=50",{token:needToken()});}
 async function claim(limit=1,kind){return api("/api/staff/claim",{method:"POST",token:needToken(),body:{worker_id:workerId(),limit:Number(limit)||1,kind}});}
 async function imageQueue(){return api("/api/staff/image-queue?limit=100",{token:needToken()});}
-async function jobAction(action,messageId,extra={}){return api("/api/staff/"+action,{method:"POST",token:needToken(),body:{worker_id:workerId(),message_id:Number(messageId),...extra}});}
+async function jobAction(action,messageId,extra={}){return api("/api/staff/"+action,{method:"POST",token:needToken(),body:{worker_id:workerId(),message_id:validJobId(messageId),...extra}});}
 async function metrics(){return api("/api/staff/metrics",{token:needToken()});}
 async function typing(toUsername,state="processing"){
   return api("/api/staff/typing",{method:"POST",token:needToken(),body:{to_username:toUsername,state}});
@@ -288,15 +296,29 @@ async function revoke() {
 // Heartbeat nền 45s giữ lease; lỗi mạng reconnect backoff 1s->30s.
 async function workerLoop() {
   const wid = workerId();
-  console.error(`Worker trực 24/7 worker_id=${wid} base=${BASE} — Ctrl+C dừng.`);
+  const maxHeld=Math.min(16,Math.max(1,Number(process.env.LAIBER_STAFF_MAX_HELD)||3));
+  const maxHoldMs=Math.max(60000,Number(process.env.LAIBER_STAFF_MAX_HOLD_MS)||900000);
+  const held=new Map(); // message_id -> claimed_at; chỉ claim khi còn slot
+  console.error(`Worker trực 24/7 worker_id=${wid} base=${BASE} max_held=${maxHeld} max_hold_ms=${maxHoldMs} — Ctrl+C dừng.`);
   let backoff = 1000;
   for (;;) {
     try {
+      // Giải phóng slot: job xong (pid heartbeat biến mất) hoặc quá timeout tổng.
+      for(const [id,at] of [...held]){
+        const pidFile=path.join(HB_DIR,String(id)+".pid");
+        if(!fs.existsSync(pidFile)) held.delete(id);
+        else if(Date.now()-at>=maxHoldMs){
+          try{await jobAction("fail",id,{reported:false,error:"timeout tổng, trả job cho luồng khác"});}catch{}
+          stopHeartbeat(id); held.delete(id);
+          console.error(`Job ${id} quá timeout tổng, đã trả về hàng đợi.`);
+        }
+      }
+      if(held.size>=maxHeld){ await new Promise(r=>setTimeout(r,2000)); continue; }
       const data = await claimAndWatch(1, "all");
       backoff = 1000;
       if ((data.jobs || []).length) {
-        for (const j of data.jobs) console.log(JSON.stringify({ event: "job_claimed", worker_id: wid, claimed_at: Date.now(), job: j }));
-        continue; // còn job thì claim tiếp ngay
+        for (const j of data.jobs){ held.set(validJobId(j.message_id),Date.now()); console.log(JSON.stringify({ event: "job_claimed", worker_id: wid, claimed_at: Date.now(), held: held.size, max_held: maxHeld, job: j })); }
+        continue; // còn slot + còn job thì claim tiếp ngay
       }
       // Không có job: long-poll chờ tin mới tối đa 25s rồi claim lại.
       await api(`/api/staff/poll?after=0&wait=25&limit=1`, { token: needToken(), timeoutMs: 40000 }).catch(() => {});
@@ -311,17 +333,21 @@ async function workerLoop() {
 // xác thực xong claim ngay. Secret qua env LAIBER_WEBHOOK_SECRET phía staff.
 async function webhookListen(port) {
   const secret = process.env.LAIBER_WEBHOOK_SECRET || "";
+  if(!secret){console.error("Bắt buộc đặt LAIBER_WEBHOOK_SECRET mới chạy webhook-listen.");process.exit(2);}
+  const seen=new Map(); // chống replay: signature -> thời điểm nhận
   const server = http.createServer(async (req, res) => {
     if (req.method !== "POST") { res.writeHead(405); return res.end(); }
     const chunks = []; let size = 0;
     for await (const c of req) { size += c.length; if (size > 65536) { res.writeHead(413); return res.end(); } chunks.push(c); }
     const body = Buffer.concat(chunks).toString("utf8");
-    if (secret) {
-      const expect = "sha256=" + crypto.createHmac("sha256", secret).update(body).digest("hex");
-      const got = String(req.headers["x-laiber-signature"] || "");
-      const ok = got.length === expect.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expect));
-      if (!ok) { res.writeHead(401); return res.end("bad signature"); }
-    }
+    const ts=Number(req.headers["x-laiber-timestamp"]||0);
+    if(!ts||Math.abs(Date.now()-ts)>300000){res.writeHead(401);return res.end("stale timestamp");}
+    const expect = "sha256=" + crypto.createHmac("sha256", secret).update(ts+"."+body).digest("hex");
+    const got = String(req.headers["x-laiber-signature"] || "");
+    const ok = got.length === expect.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expect));
+    if (!ok) { res.writeHead(401); return res.end("bad signature"); }
+    if(seen.has(got)){res.writeHead(409);return res.end("replay");}
+    seen.set(got,Date.now()); for(const [k,v] of seen) if(Date.now()-v>600000) seen.delete(k);
     res.writeHead(200, { "Content-Type": "application/json" }); res.end('{"ok":true}');
     let evt = {}; try { evt = JSON.parse(body); } catch {}
     console.log(JSON.stringify({ event: "webhook", received_at: Date.now(), data: evt }));
@@ -330,7 +356,7 @@ async function webhookListen(port) {
       for (const j of data.jobs || []) console.log(JSON.stringify({ event: "job_claimed", worker_id: workerId(), claimed_at: Date.now(), job: j }));
     } catch (e) { console.error("claim sau webhook lỗi:", e.message); }
   });
-  server.listen(Number(port) || 8788, () => console.error(`Webhook receiver nghe cổng ${Number(port) || 8788} (xác thực HMAC ${secret ? "bật" : "TẮT — đặt LAIBER_WEBHOOK_SECRET"})`));
+  server.listen(Number(port) || 8788, "127.0.0.1", () => console.error(`Webhook receiver nghe 127.0.0.1:${Number(port) || 8788} (HMAC + timestamp chống replay bắt buộc)`));
 }
 
 const [cmd, a, b, ...rest] = process.argv.slice(2);

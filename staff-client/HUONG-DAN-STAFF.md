@@ -127,3 +127,9 @@ node laiber-staff.mjs revoke
   - systemd: tạo service `ExecStart=/usr/bin/node /path/laiber-staff.mjs worker`, `EnvironmentFile=` chứa `LAIBER_STAFF_WORKER_ID` (token đã lưu file local chmod 600, không để mật khẩu trong unit), `Restart=always`.
   - pm2: `pm2 start laiber-staff.mjs --name laiber-worker -- worker && pm2 save`.
   - nohup: `nohup node laiber-staff.mjs worker >> worker.log 2>&1 &`.
+
+## Vá rủi ro worker/webhook (2026-12-29, góp ý Việc Nga)
+- Giới hạn job một luồng được giữ: mặc định tối đa 3 (`LAIBER_STAFF_MAX_HELD`), worker chỉ claim khi còn slot; server cũng chặn claim vượt 3 job đang giữ/luồng.
+- Timeout tổng: tối đa 15 phút/job (`LAIBER_STAFF_MAX_HOLD_MS`) dù heartbeat còn sống; hết hạn client tự trả job (`fail-unreported`), server không gia hạn lease quá mốc này và luồng khác claim lại được.
+- Webhook bắt buộc secret: không có `LAIBER_WEBHOOK_SECRET` thì `webhook-listen` từ chối chạy; chỉ bind `127.0.0.1`; ký HMAC trên `timestamp.body`, header `X-Laiber-Timestamp`, lệch quá 5 phút bị từ chối, chữ ký đã dùng bị chặn replay. Server chỉ gửi webhook khi có cả `STAFF_WEBHOOK_URL` + `STAFF_WEBHOOK_SECRET`.
+- `jobId/message_id` phải là số nguyên dương ở mọi lệnh/đường dẫn file heartbeat/client-id, chặn path traversal.

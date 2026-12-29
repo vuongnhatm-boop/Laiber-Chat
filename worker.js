@@ -107,7 +107,7 @@ async function notifyMessage(env,msg){
 // claim in parallel; the PRIMARY KEY + conditional UPDATE make double-processing
 // impossible even when many workers race for the same message_id. Leases let a
 // crashed worker's job be reclaimed instead of being stuck forever.
-const QUEUE_LIMITS={perCustomerPending:20,globalPending:2000,leaseMs:120000,claimBatch:50,botConcurrency:8,imageParallel:16,imagePerCustomerRunning:1,imagePerCustomerWaiting:2,imageGlobalWaiting:500};
+const QUEUE_LIMITS={perCustomerPending:20,globalPending:2000,leaseMs:120000,claimBatch:50,botConcurrency:8,imageParallel:16,imagePerCustomerRunning:1,imagePerCustomerWaiting:2,imageGlobalWaiting:500,workerMaxHeld:3,maxHoldMs:900000};
 function imageParallelLimit(env){const n=parseInt(env.IMAGE_PARALLEL||'',10);return Number.isFinite(n)&&n>0?Math.min(64,n):QUEUE_LIMITS.imageParallel;}
 function isImageRequest(text){const t=String(text||'').toLowerCase();return /(tạo|vẽ|sinh|generate|draw|make|create)\s+(cho\s+)?(mình\s+|tôi\s+|em\s+)?(một\s+|1\s+)?(bức\s+)?(ảnh|hình|tranh|image|picture|photo)/.test(t)||/(ảnh|hình)\s+(về|của|theo|phong cách)/.test(t)&&/(tạo|vẽ|sinh|generate|draw)/.test(t);}
 async function imageAdmission(env,customerId){await ensureQueue(env);const r=await env.DB.prepare(`SELECT SUM(CASE WHEN customer_id=? AND status='processing' THEN 1 ELSE 0 END) AS running,SUM(CASE WHEN customer_id=? AND status='queued' THEN 1 ELSE 0 END) AS waiting,SUM(CASE WHEN status='queued' THEN 1 ELSE 0 END) AS global_waiting FROM support_jobs WHERE kind='image'`).bind(customerId,customerId).first();const running=r?.running||0,waiting=r?.waiting||0,gw=r?.global_waiting||0;if(running+waiting>=QUEUE_LIMITS.imagePerCustomerRunning+QUEUE_LIMITS.imagePerCustomerWaiting)return{ok:false,error:'Bạn đang có 3 ảnh trong hàng, chờ một ảnh xong rồi tạo tiếp nhé',retry_after_seconds:60,running,waiting};if(gw>=QUEUE_LIMITS.imageGlobalWaiting)return{ok:false,error:'Hàng đợi tạo ảnh đang quá tải, tạm dừng nhận job ảnh mới. Bạn vẫn chat và xem ảnh cũ bình thường nhé',retry_after_seconds:120,running,waiting,global_waiting:gw};return{ok:true,running,waiting,global_waiting:gw};}
@@ -145,14 +145,12 @@ async function staffWebhook(env,payload){
   // Webhook đánh thức staff ngay khi có job mới. Payload tối thiểu, KHÔNG nội dung khách.
   // Cấu hình secret Worker: STAFF_WEBHOOK_URL + STAFF_WEBHOOK_SECRET (HMAC-SHA256).
   try{
-    const url=env.STAFF_WEBHOOK_URL; if(!url)return;
-    const body=JSON.stringify(payload);
-    const headers={"Content-Type":"application/json","X-Laiber-Event":payload.event};
-    if(env.STAFF_WEBHOOK_SECRET){
-      const key=await crypto.subtle.importKey("raw",enc.encode(env.STAFF_WEBHOOK_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
-      const sig=await crypto.subtle.sign("HMAC",key,enc.encode(body));
-      headers["X-Laiber-Signature"]="sha256="+[...new Uint8Array(sig)].map(b=>b.toString(16).padStart(2,"0")).join("");
-    }
+    const url=env.STAFF_WEBHOOK_URL; if(!url||!env.STAFF_WEBHOOK_SECRET)return; // bắt buộc secret
+    const body=JSON.stringify(payload); const ts=Date.now();
+    const headers={"Content-Type":"application/json","X-Laiber-Event":payload.event,"X-Laiber-Timestamp":String(ts)};
+    const key=await crypto.subtle.importKey("raw",enc.encode(env.STAFF_WEBHOOK_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    const sig=await crypto.subtle.sign("HMAC",key,enc.encode(ts+"."+body));
+    headers["X-Laiber-Signature"]="sha256="+[...new Uint8Array(sig)].map(b=>b.toString(16).padStart(2,"0")).join("");
     await fetch(url,{method:"POST",headers,body,signal:AbortSignal.timeout(5000)});
   }catch(e){}
 }
@@ -172,6 +170,8 @@ async function enqueueJob(env,messageId,customerId,staffId,text,hasImage,hasFile
 async function claimJobs(env,staffId,workerId,limit,messageId,kindFilter){
  await ensureQueue(env);const now=Date.now(),lease=now+QUEUE_LIMITS.leaseMs;
  limit=Math.min(QUEUE_LIMITS.claimBatch,Math.max(1,parseInt(limit||"1",10)||1));
+ // Giới hạn job một luồng được giữ: chỉ claim khi còn slot (bot nội bộ riêng).
+ if(workerId!=="laiber-bot"){const held=await env.DB.prepare(`SELECT COUNT(*) AS c FROM support_jobs WHERE status='processing' AND claimed_by=? AND lease_until>? AND claimed_at>?`).bind(workerId,now,now-QUEUE_LIMITS.maxHoldMs).first();limit=Math.min(limit,Math.max(0,QUEUE_LIMITS.workerMaxHeld-(held?.c||0)));if(limit<=0)return[];}
  let candidates;
  if(messageId){
   candidates=[{message_id:messageId}];
@@ -181,9 +181,9 @@ async function claimJobs(env,staffId,workerId,limit,messageId,kindFilter){
   const rows=await env.DB.prepare(`SELECT message_id,customer_id,kind FROM (
     SELECT j.message_id,j.customer_id,j.kind,j.priority,j.created_at,
       ROW_NUMBER() OVER (PARTITION BY j.customer_id ORDER BY j.priority DESC,j.created_at ASC,j.message_id ASC) AS rn
-    FROM support_jobs j WHERE (j.status='queued' OR (j.status='processing' AND j.lease_until<?))
+    FROM support_jobs j WHERE (j.status='queued' OR (j.status='processing' AND (j.lease_until<? OR j.claimed_at<?)))
       AND (?='all' OR COALESCE(j.kind,'text')=?)
-   ) ORDER BY rn ASC,priority DESC,created_at ASC,message_id ASC LIMIT ?`).bind(now,kf,kf,Math.min(200,limit*10)).all();
+   ) ORDER BY rn ASC,priority DESC,created_at ASC,message_id ASC LIMIT ?`).bind(now,now-QUEUE_LIMITS.maxHoldMs,kf,kf,Math.min(200,limit*10)).all();
   candidates=rows.results;
  }
  const claimed=[];
@@ -192,12 +192,12 @@ async function claimJobs(env,staffId,workerId,limit,messageId,kindFilter){
   const par=imageParallelLimit(env);
   const r=await env.DB.prepare(`UPDATE support_jobs SET status='processing',claimed_by=?,claimed_at=?,lease_until=?,
     started_at=COALESCE(started_at,?),attempts=attempts+1,last_error=NULL
-    WHERE message_id=? AND (status='queued' OR (status='processing' AND lease_until<?))
+    WHERE message_id=? AND (status='queued' OR (status='processing' AND (lease_until<? OR claimed_at<?)))
     AND (COALESCE(kind,'text')<>'image' OR (
       (SELECT COUNT(*) FROM support_jobs WHERE kind='image' AND status='processing' AND lease_until>? AND message_id<>?)<?
       AND NOT EXISTS(SELECT 1 FROM support_jobs o WHERE o.kind='image' AND o.status='processing' AND o.lease_until>? AND o.customer_id=support_jobs.customer_id AND o.message_id<>support_jobs.message_id)
     ))`)
-   .bind(workerId,now,lease,now,c.message_id,now,now,c.message_id,par,now).run();
+   .bind(workerId,now,lease,now,c.message_id,now,now-QUEUE_LIMITS.maxHoldMs,now,c.message_id,par,now).run();
   if(r.meta?.changes){
    const job=await env.DB.prepare(`SELECT j.*,m.text,m.sender_id,m.receiver_id,m.created_at AS message_created_at,
      u.username AS customer_username,u.display_name AS customer_display_name,
@@ -3246,9 +3246,10 @@ export default {
           const workerId=/^[A-Za-z0-9_.:-]{1,80}$/.test(String(b.worker_id||""))?String(b.worker_id):"staff-"+staff.id;
           if(!messageId)return json({error:"Thiếu message_id"},400);
           if(path.endsWith("/heartbeat")){
-            await ensureQueue(env);const r=await env.DB.prepare(`UPDATE support_jobs SET lease_until=? WHERE message_id=? AND status='processing' AND claimed_by=?`)
-              .bind(Date.now()+QUEUE_LIMITS.leaseMs,messageId,workerId).run();
-            return r.meta?.changes?json({ok:true,message_id:messageId,lease_ms:QUEUE_LIMITS.leaseMs}):json({error:"Job không thuộc worker này hoặc đã hết khóa"},409);
+            await ensureQueue(env);const nowHb=Date.now();
+            const r=await env.DB.prepare(`UPDATE support_jobs SET lease_until=MIN(?,claimed_at+?) WHERE message_id=? AND status='processing' AND claimed_by=? AND claimed_at>?`)
+              .bind(nowHb+QUEUE_LIMITS.leaseMs,QUEUE_LIMITS.maxHoldMs,messageId,workerId,nowHb-QUEUE_LIMITS.maxHoldMs).run();
+            return r.meta?.changes?json({ok:true,message_id:messageId,lease_ms:QUEUE_LIMITS.leaseMs,max_hold_ms:QUEUE_LIMITS.maxHoldMs}):json({error:"Job không thuộc worker này, đã hết khóa hoặc quá timeout tổng"},409);
           }
           const ok=await finishJob(env,staff.id,messageId,workerId,path.endsWith("/fail")?{message:b.error||"worker failed",reported:b.reported===true}:null);
           return ok?json({ok:true,message_id:messageId,status:path.endsWith("/fail")?(b.reported===true?"failed_reported_no_requeue":"requeued_or_failed"):"done",reported:b.reported===true}):json({error:"Job không thuộc worker này hoặc đã xong"},409);
