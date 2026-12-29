@@ -8,6 +8,7 @@ import path from "node:path";
 import readline from "node:readline";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
+import http from "node:http";
 import { fileURLToPath } from "node:url";
 
 const OFFICIAL_BASE = "https://laiber-chat.laiber-connect.workers.dev";
@@ -280,6 +281,58 @@ async function revoke() {
   try { fs.unlinkSync(TOKEN_FILE); } catch {}
 }
 
+
+// Worker trực 24/7: long-poll hàng đợi chung, khách nhắn là claim tức thì,
+// ba chấm tự bật phía khách (server phát khi enqueue + khi claim).
+// Mỗi job claim được in 1 dòng JSON ra stdout cho agent xử lý rồi rep-job.
+// Heartbeat nền 45s giữ lease; lỗi mạng reconnect backoff 1s->30s.
+async function workerLoop() {
+  const wid = workerId();
+  console.error(`Worker trực 24/7 worker_id=${wid} base=${BASE} — Ctrl+C dừng.`);
+  let backoff = 1000;
+  for (;;) {
+    try {
+      const data = await claimAndWatch(1, "all");
+      backoff = 1000;
+      if ((data.jobs || []).length) {
+        for (const j of data.jobs) console.log(JSON.stringify({ event: "job_claimed", worker_id: wid, claimed_at: Date.now(), job: j }));
+        continue; // còn job thì claim tiếp ngay
+      }
+      // Không có job: long-poll chờ tin mới tối đa 25s rồi claim lại.
+      await api(`/api/staff/poll?after=0&wait=25&limit=1`, { token: needToken(), timeoutMs: 40000 }).catch(() => {});
+    } catch (e) {
+      console.error("worker lỗi:", e.message, `— thử lại sau ${backoff / 1000}s`);
+      await new Promise(r => setTimeout(r, backoff));
+      backoff = Math.min(30000, backoff * 2);
+    }
+  }
+}
+// Webhook receiver: server POST job_new (HMAC-SHA256 X-Laiber-Signature),
+// xác thực xong claim ngay. Secret qua env LAIBER_WEBHOOK_SECRET phía staff.
+async function webhookListen(port) {
+  const secret = process.env.LAIBER_WEBHOOK_SECRET || "";
+  const server = http.createServer(async (req, res) => {
+    if (req.method !== "POST") { res.writeHead(405); return res.end(); }
+    const chunks = []; let size = 0;
+    for await (const c of req) { size += c.length; if (size > 65536) { res.writeHead(413); return res.end(); } chunks.push(c); }
+    const body = Buffer.concat(chunks).toString("utf8");
+    if (secret) {
+      const expect = "sha256=" + crypto.createHmac("sha256", secret).update(body).digest("hex");
+      const got = String(req.headers["x-laiber-signature"] || "");
+      const ok = got.length === expect.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expect));
+      if (!ok) { res.writeHead(401); return res.end("bad signature"); }
+    }
+    res.writeHead(200, { "Content-Type": "application/json" }); res.end('{"ok":true}');
+    let evt = {}; try { evt = JSON.parse(body); } catch {}
+    console.log(JSON.stringify({ event: "webhook", received_at: Date.now(), data: evt }));
+    try {
+      const data = await claimAndWatch(1, "all");
+      for (const j of data.jobs || []) console.log(JSON.stringify({ event: "job_claimed", worker_id: workerId(), claimed_at: Date.now(), job: j }));
+    } catch (e) { console.error("claim sau webhook lỗi:", e.message); }
+  });
+  server.listen(Number(port) || 8788, () => console.error(`Webhook receiver nghe cổng ${Number(port) || 8788} (xác thực HMAC ${secret ? "bật" : "TẮT — đặt LAIBER_WEBHOOK_SECRET"})`));
+}
+
 const [cmd, a, b, ...rest] = process.argv.slice(2);
 try {
   if (cmd === "login") await login();
@@ -310,6 +363,8 @@ try {
   else if (cmd === "typing") console.log(JSON.stringify(await typing(a,b||"processing")));
   else if (cmd === "code") console.log(JSON.stringify(await codeReply(a,"code",b,rest[0],rest[1])));
   else if (cmd === "canvas") console.log(JSON.stringify(await codeReply(a,"canvas","canvas",b,rest[0])));
+  else if (cmd === "worker") await workerLoop();
+  else if (cmd === "webhook-listen") await webhookListen(a);
   else if (cmd === "revoke") await revoke();
   else {
     console.error(`Dùng:
@@ -340,6 +395,8 @@ try {
   node laiber-staff.mjs typing <username> [typing|processing|writing_code|creating_image|off]
   node laiber-staff.mjs code <username> <language> <filename> <đường-dẫn-code>  # khung code copy/tải
   node laiber-staff.mjs canvas <username> <filename> <đường-dẫn-html>          # canvas preview/copy/tải
+  node laiber-staff.mjs worker                # trực 24/7: claim tức thì khi khách nhắn, in job JSON
+  node laiber-staff.mjs webhook-listen [cổng] # nhận webhook job_new (HMAC) rồi claim ngay
   node laiber-staff.mjs revoke                # thu hồi token + xoá file local`);
     process.exit(cmd ? 2 : 0);
   }

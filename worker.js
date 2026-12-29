@@ -141,13 +141,30 @@ async function queueAdmission(env,customerId){
  if((row?.total||0)>=QUEUE_LIMITS.globalPending)return {ok:false,error:"Hàng đợi đang đầy, thử lại sau ít phút nhé",retry_after_seconds:60};
  return {ok:true,pending_customer:row?.mine||0,pending_total:row?.total||0};
 }
+async function staffWebhook(env,payload){
+  // Webhook đánh thức staff ngay khi có job mới. Payload tối thiểu, KHÔNG nội dung khách.
+  // Cấu hình secret Worker: STAFF_WEBHOOK_URL + STAFF_WEBHOOK_SECRET (HMAC-SHA256).
+  try{
+    const url=env.STAFF_WEBHOOK_URL; if(!url)return;
+    const body=JSON.stringify(payload);
+    const headers={"Content-Type":"application/json","X-Laiber-Event":payload.event};
+    if(env.STAFF_WEBHOOK_SECRET){
+      const key=await crypto.subtle.importKey("raw",enc.encode(env.STAFF_WEBHOOK_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+      const sig=await crypto.subtle.sign("HMAC",key,enc.encode(body));
+      headers["X-Laiber-Signature"]="sha256="+[...new Uint8Array(sig)].map(b=>b.toString(16).padStart(2,"0")).join("");
+    }
+    await fetch(url,{method:"POST",headers,body,signal:AbortSignal.timeout(5000)});
+  }catch(e){}
+}
 async function enqueueJob(env,messageId,customerId,staffId,text,hasImage,hasFile,nowMs){
  await ensureQueue(env);const c=classifyJob(text,hasImage,hasFile);
  const kind=isImageRequest(text)&&!hasImage?'image':'text';
  const ph=kind==='image'?await sha256(String(text||'').toLowerCase().replace(/\s+/g,' ').trim()):null;
  await env.DB.prepare(`INSERT OR IGNORE INTO support_jobs(message_id,customer_id,staff_id,lane,priority,status,created_at,kind,prompt_hash)
   VALUES(?,?,?,?,?,'queued',?,?,?)`).bind(messageId,customerId,staffId,kind==='image'?'heavy':c.lane,c.priority,nowMs,kind,ph).run();
- if(kind==='image'){const info=await imageJobInfo(env,messageId);await notifyTyping(env,staffId,customerId,'creating_image');notifyImageJob(env,messageId).catch(()=>{});return {...c,kind,queue_position:info?.position||1,ahead:info?.ahead||0,eta_seconds_approx:info?.eta_seconds_approx||null,eta_label:info?.eta_label||null,image_job:info};}
+ await notifyTyping(env,staffId,customerId,kind==='image'?'creating_image':'processing');
+ staffWebhook(env,{event:'job_new',job_id:messageId,kind,at:nowMs}).catch(()=>{});
+ if(kind==='image'){const info=await imageJobInfo(env,messageId);notifyImageJob(env,messageId).catch(()=>{});return {...c,kind,queue_position:info?.position||1,ahead:info?.ahead||0,eta_seconds_approx:info?.eta_seconds_approx||null,eta_label:info?.eta_label||null,image_job:info};}
  const pos=await env.DB.prepare(`SELECT COUNT(*) AS c FROM support_jobs WHERE staff_id=? AND status='queued'
   AND (priority>? OR (priority=? AND message_id<=?))`).bind(staffId,c.priority,c.priority,messageId).first();
  return {...c,kind,queue_position:pos?.c||1};
@@ -232,6 +249,7 @@ async function queueMetrics(env,staffId){
    process_p50_ms:percentile(procs,.5),process_p95_ms:percentile(procs,.95)},
   limits:QUEUE_LIMITS};
  try{const ic=await env.DB.prepare(`SELECT status,COUNT(*) AS c,MIN(created_at) AS oldest FROM support_jobs WHERE kind='image' GROUP BY status`).all();const ib={};let io=null;for(const r of ic.results){ib[r.status]=r.c;if(r.status==='queued')io=r.oldest;}const idn=await env.DB.prepare(`SELECT created_at,started_at,finished_at FROM support_jobs WHERE kind='image' AND status='done' AND finished_at>? ORDER BY finished_at DESC LIMIT 500`).bind(now-3600000).all();const iw=[],ip=[];for(const r of idn.results){if(r.started_at)iw.push(Math.max(0,r.started_at-r.created_at));if(r.started_at&&r.finished_at)ip.push(Math.max(0,r.finished_at-r.started_at));}iw.sort((a,b)=>a-b);ip.sort((a,b)=>a-b);data.image={queued:ib.queued||0,processing:ib.processing||0,done:ib.done||0,failed:ib.failed||0,cancelled:ib.cancelled||0,oldest_queued_wait_ms:io?Math.max(0,now-io):0,parallel_limit:imageParallelLimit(env),per_customer:{running:QUEUE_LIMITS.imagePerCustomerRunning,waiting:QUEUE_LIMITS.imagePerCustomerWaiting},global_waiting_limit:QUEUE_LIMITS.imageGlobalWaiting,last_hour:{completed:idn.results.length,wait_p50_ms:percentile(iw,.5),wait_p95_ms:percentile(iw,.95),process_p50_ms:percentile(ip,.5),process_p95_ms:percentile(ip,.95)}};}catch(e){data.image={error:String(e&&e.message||e)};}
+ try{const wk=await env.DB.prepare(`SELECT claimed_by,status,COUNT(*) AS c FROM support_jobs WHERE claimed_by IS NOT NULL AND (status='processing' OR finished_at>?) GROUP BY claimed_by,status`).bind(now-3600000).all();const workers={};for(const r of wk.results){workers[r.claimed_by]=workers[r.claimed_by]||{};workers[r.claimed_by][r.status]=r.c;}data.workers=workers;}catch(e){}
  metricsCache={at:now,staffId:'shared',data};return data;
 }
 async function drainBotQueue(env,botId){
@@ -2886,6 +2904,16 @@ async function staffIds(env) {
   ).bind(...names).all();
   return (rows.results || []).map(r => r.id);
 }
+async function sharedStaffId(env) {
+  // Một tài khoản/hộp thư staff chung duy nhất khách thấy (LAI = laiberstaff1).
+  // Mỗi staff giữ credential/token riêng, server chia luồng bằng worker_id.
+  const row = await env.DB.prepare(
+    "SELECT id FROM users WHERE LOWER(username) IN ('laiberstaff1','staff1') ORDER BY CASE LOWER(username) WHEN 'laiberstaff1' THEN 0 ELSE 1 END LIMIT 1"
+  ).first().catch(() => null);
+  if (row) return row.id;
+  const ids = await staffIds(env);
+  return ids.length ? ids[0] : null;
+}
 let socialTablesReady = false;
 async function ensureSocialTables(env) {
   if (socialTablesReady) return;
@@ -3269,7 +3297,7 @@ export default {
           const peer=await env.DB.prepare("SELECT id,username FROM users WHERE id=?").bind(to).first();
           if(!peer)return json({error:"Không tìm thấy người dùng"},404);
           const replyJobId=parseInt(b.reply_to_message_id||b.job_message_id||"0",10)||0;
-          let senderId=staff.id;
+          let senderId=(await sharedStaffId(env))||staff.id;
           const replyWorkerId=/^[A-Za-z0-9_.:-]{1,80}$/.test(String(b.worker_id||""))?String(b.worker_id):"staff-"+staff.id;
           if(replyJobId){
             await ensureQueue(env);
@@ -3373,8 +3401,9 @@ export default {
             ORDER BY COALESCE(last_msg_id,0) DESC, u.display_name ASC LIMIT 200
           `).bind(me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id, me.id).all();
         }
+        const sharedId = meIsStaff ? null : await sharedStaffId(env);
         const list = (rows.results || [])
-          .filter(u => meIsStaff || isStaffUsername(u.username, env) || !!u.is_friend)
+          .filter(u => meIsStaff || (isStaffUsername(u.username, env) ? u.id === sharedId : !!u.is_friend))
           .map(u => ({
             id: u.id,
             username: u.username,

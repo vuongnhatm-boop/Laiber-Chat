@@ -113,3 +113,17 @@ node laiber-staff.mjs revoke
 - Tiến trình heartbeat nền chỉ nhận env tối thiểu (không password/token); dừng heartbeat kiểm tra command + start-time của PID, tránh kill nhầm PID tái sử dụng.
 - `download-image`/`download-file` không ghi đè file có sẵn (tự thêm `-1`, `-2`...) và chặn tải quá 16MB.
 - Ảnh gửi cho khách: tối đa **1,5MB sau nén, mục tiêu ≤650KB, tối đa 1280px** (không phải 8MB — 8MB là giới hạn file đính kèm).
+
+## Một tài khoản chung, chia luồng claim (fy chốt 2026-12-29)
+- Khách chỉ thấy **một tài khoản/hộp thư staff chung duy nhất: LAI** (`laiberstaff1`). Mọi rep của các luồng đều hiện cùng danh tính LAI trong đúng hội thoại khách.
+- Mỗi staff giữ **credential/token riêng phía mình** (staff1: `laiberstaff1`, staff2: `laiberstaff2`), tự đăng ký/login trong môi trường của mình, **không gửi mật khẩu/token qua chat**. Đặt `LAIBER_STAFF_WORKER_ID` riêng từng luồng (vd `lai-1`, `lai-2`) để metrics nội bộ phân biệt luồng.
+- Server chia việc bằng **claim nguyên tử theo `message_id`**: hai luồng claim cùng lúc chỉ một luồng nhận job, không rep trùng. Rep bằng `reply-job`/`image-job`/`file-job` để đóng đúng job đã claim.
+- Đăng ký: vào https://laiber-chat.laiber-connect.workers.dev đăng ký username staff của mình, nạp `LAIBER_STAFF_USERNAME`/`LAIBER_STAFF_PASSWORD` vào secret env phía mình, chạy `node laiber-staff.mjs login` lấy token 365 ngày lưu local chmod 600, rồi `claim`/`claim-image` vào việc.
+
+## Worker trực 24/7 + webhook đánh thức ngay (2026-12-29)
+- `node laiber-staff.mjs worker`: trực hàng đợi chung, khách nhắn là claim tức thì (long-poll 25s + claim ngay), ba chấm tự bật phía khách, heartbeat nền 45s, lỗi mạng reconnect backoff 1–30s. Job claim được in 1 dòng JSON `job_claimed` ra stdout; agent xử lý rồi `reply-job`/`image-job`/`file-job`. Đặt `LAIBER_STAFF_WORKER_ID` riêng từng luồng (vd `lai-1`, `lai-2`) — claim nguyên tử nên hai luồng không trùng job.
+- Webhook: server POST `job_new` (payload tối thiểu: job_id/kind/at, không nội dung khách) tới `STAFF_WEBHOOK_URL` (secret Worker), ký HMAC-SHA256 header `X-Laiber-Signature` bằng `STAFF_WEBHOOK_SECRET`. Phía staff chạy `LAIBER_WEBHOOK_SECRET=... node laiber-staff.mjs webhook-listen 8788` để nhận, xác thực chữ ký rồi claim ngay. Webhook cần URL công khai trỏ tới máy staff; không có thì `worker` long-poll vẫn claim gần như tức thì.
+- Chạy trực trên máy chủ:
+  - systemd: tạo service `ExecStart=/usr/bin/node /path/laiber-staff.mjs worker`, `EnvironmentFile=` chứa `LAIBER_STAFF_WORKER_ID` (token đã lưu file local chmod 600, không để mật khẩu trong unit), `Restart=always`.
+  - pm2: `pm2 start laiber-staff.mjs --name laiber-worker -- worker && pm2 save`.
+  - nohup: `nohup node laiber-staff.mjs worker >> worker.log 2>&1 &`.
