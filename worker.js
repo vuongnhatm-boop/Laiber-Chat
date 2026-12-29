@@ -197,10 +197,14 @@ async function claimJobs(env,staffId,workerId,limit,messageId,kindFilter){
 async function finishJob(env,staffId,messageId,workerId,error){
  await ensureQueue(env);const now=Date.now();
  if(error){
-  const r=await env.DB.prepare(`UPDATE support_jobs SET status=CASE WHEN attempts>=3 THEN 'failed' ELSE 'queued' END,
-   claimed_by=NULL,lease_until=NULL,last_error=?,finished_at=CASE WHEN attempts>=3 THEN ? ELSE NULL END
+  // reported=true: khách đã được báo lỗi -> đóng job 'failed', KHÔNG requeue để tránh báo trùng.
+  // reported=false: chưa báo khách -> requeue thử lại (tối đa 3 lần) để staff khác xử lý tiếp.
+  const reported=error&&typeof error==='object'&&error.reported===true;
+  const errText=String(error&&typeof error==='object'?(error.message||'worker failed'):error).slice(0,280);
+  const r=await env.DB.prepare(`UPDATE support_jobs SET status=CASE WHEN ? OR attempts>=3 THEN 'failed' ELSE 'queued' END,
+   claimed_by=NULL,lease_until=NULL,last_error=?,finished_at=CASE WHEN ? OR attempts>=3 THEN ? ELSE NULL END
    WHERE message_id=? AND status='processing' AND claimed_by=?`)
-   .bind(String(error).slice(0,300),now,messageId,workerId).run();
+   .bind(reported?1:0,(reported?'REPORTED: ':'UNREPORTED: ')+errText,reported?1:0,now,messageId,workerId).run();
   if(r.meta?.changes)notifyImageJob(env,messageId).catch(()=>{});return !!r.meta?.changes;
  }
  const r=await env.DB.prepare(`UPDATE support_jobs SET status='done',finished_at=?,lease_until=NULL,last_error=NULL
@@ -3218,8 +3222,8 @@ export default {
               .bind(Date.now()+QUEUE_LIMITS.leaseMs,messageId,workerId).run();
             return r.meta?.changes?json({ok:true,message_id:messageId,lease_ms:QUEUE_LIMITS.leaseMs}):json({error:"Job không thuộc worker này hoặc đã hết khóa"},409);
           }
-          const ok=await finishJob(env,staff.id,messageId,workerId,path.endsWith("/fail")?(b.error||"worker failed"):null);
-          return ok?json({ok:true,message_id:messageId,status:path.endsWith("/fail")?"requeued_or_failed":"done"}):json({error:"Job không thuộc worker này hoặc đã xong"},409);
+          const ok=await finishJob(env,staff.id,messageId,workerId,path.endsWith("/fail")?{message:b.error||"worker failed",reported:b.reported===true}:null);
+          return ok?json({ok:true,message_id:messageId,status:path.endsWith("/fail")?(b.reported===true?"failed_reported_no_requeue":"requeued_or_failed"):"done",reported:b.reported===true}):json({error:"Job không thuộc worker này hoặc đã xong"},409);
         }
         if(path==="/api/staff/image-queue"&&request.method==="GET"){
           await ensureQueue(env);const limit=Math.min(200,Math.max(1,parseInt(url.searchParams.get("limit")||"100",10)||100));

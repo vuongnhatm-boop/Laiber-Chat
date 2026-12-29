@@ -7,6 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import crypto from "node:crypto";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const BASE = process.env.LAIBER_CHAT_BASE || "https://laiber-chat.laiber-connect.workers.dev";
 const TOKEN_FILE = process.env.LAIBER_STAFF_TOKEN_FILE ||
@@ -143,7 +145,9 @@ async function reply(toUsername, text, filePath, asImage=false, jobId=null) {
       console.log(JSON.stringify(data)); return;
     }
   }
-  console.log(JSON.stringify(await api("/api/staff/reply", { method: "POST", token: needToken(), body })));
+  const hb = jobId ? setInterval(()=>{jobAction("heartbeat",jobId).catch(()=>{})},45000) : null;
+  try{ console.log(JSON.stringify(await api("/api/staff/reply", { method: "POST", token: needToken(), body }))); }
+  finally{ if(hb)clearInterval(hb); if(jobId)stopHeartbeat(jobId); }
 }
 async function download(kind, messageId, outPath) {
   // Tải ảnh/file khách gửi cho staff bằng Bearer token (fy cấp quyền hỗ trợ khách).
@@ -175,10 +179,42 @@ const workerId=()=>{if(process.env.LAIBER_STAFF_WORKER_ID)return process.env.LAI
   let u=process.env.LAIBER_STAFF_USERNAME||"staff";
   try{u=JSON.parse(fs.readFileSync(TOKEN_FILE,"utf8")).user?.username||u;}catch{}
   return (u+"-"+os.hostname()).replace(/[^A-Za-z0-9_.:-]/g,"-").slice(0,80);};
+// Heartbeat nền: lease job là 120s, tạo/gửi ảnh có thể lâu hơn.
+// Sau claim, client tự chạy tiến trình nền heartbeat mỗi 45s cho từng job
+// cho tới khi job xong/lỗi (heartbeat trả 409) hoặc rep xong thì dừng.
+const HB_DIR = path.join(path.dirname(TOKEN_FILE), "heartbeat");
+function startHeartbeat(messageId){
+  try{
+    fs.mkdirSync(HB_DIR,{recursive:true,mode:0o700});
+    const pidFile=path.join(HB_DIR,String(messageId)+".pid");
+    try{const old=Number(fs.readFileSync(pidFile,"utf8")); if(old)process.kill(old,0); return;}catch{}
+    const child=spawn(process.execPath,[fileURLToPath(import.meta.url),"heartbeat-loop",String(messageId)],
+      {detached:true,stdio:"ignore",env:process.env});
+    child.unref();
+    fs.writeFileSync(pidFile,String(child.pid),{mode:0o600});
+  }catch{}
+}
+function stopHeartbeat(messageId){
+  try{const pidFile=path.join(HB_DIR,String(messageId)+".pid");
+    const pid=Number(fs.readFileSync(pidFile,"utf8")); if(pid)process.kill(pid);
+    fs.unlinkSync(pidFile);}catch{}
+}
+async function heartbeatLoop(messageId){
+  for(;;){
+    await new Promise(r=>setTimeout(r,45000));
+    try{await jobAction("heartbeat",messageId);}
+    catch{stopHeartbeat(messageId);return;}
+  }
+}
+async function claimAndWatch(limit,kind){
+  const data=await claim(limit,kind);
+  for(const j of data.jobs||[]) startHeartbeat(j.message_id);
+  return data;
+}
 async function queue(){return api("/api/staff/queue?limit=50",{token:needToken()});}
 async function claim(limit=1,kind){return api("/api/staff/claim",{method:"POST",token:needToken(),body:{worker_id:workerId(),limit:Number(limit)||1,kind}});}
 async function imageQueue(){return api("/api/staff/image-queue?limit=100",{token:needToken()});}
-async function jobAction(action,messageId){return api("/api/staff/"+action,{method:"POST",token:needToken(),body:{worker_id:workerId(),message_id:Number(messageId)}});}
+async function jobAction(action,messageId,extra={}){return api("/api/staff/"+action,{method:"POST",token:needToken(),body:{worker_id:workerId(),message_id:Number(messageId),...extra}});}
 async function metrics(){return api("/api/staff/metrics",{token:needToken()});}
 async function typing(toUsername,state="processing"){
   return api("/api/staff/typing",{method:"POST",token:needToken(),body:{to_username:toUsername,state}});
@@ -208,11 +244,15 @@ try {
   else if (cmd === "download-image") await download("image", a, b);
   else if (cmd === "download-file") await download("file", a, b);
   else if (cmd === "queue") console.log(JSON.stringify(await queue()));
-  else if (cmd === "claim") console.log(JSON.stringify(await claim(a)));
+  else if (cmd === "claim") console.log(JSON.stringify(await claimAndWatch(a)));
   else if (cmd === "image-queue") console.log(JSON.stringify(await imageQueue()));
-  else if (cmd === "claim-image") console.log(JSON.stringify(await claim(a||1,"image")));
-  else if (cmd === "complete") console.log(JSON.stringify(await jobAction("complete",a)));
-  else if (cmd === "fail") console.log(JSON.stringify(await jobAction("fail",a)));
+  else if (cmd === "claim-image") console.log(JSON.stringify(await claimAndWatch(a||1,"image")));
+  else if (cmd === "heartbeat-loop") await heartbeatLoop(a);
+  else if (cmd === "image-job") { startHeartbeat(a); try{ await reply(rest[0], rest.slice(1).join(" "), b, true, a); } finally{ stopHeartbeat(a); } }
+  else if (cmd === "complete") { const r=await jobAction("complete",a); stopHeartbeat(a); console.log(JSON.stringify(r)); }
+  else if (cmd === "fail") { const rep=rest.includes("--reported"); const r=await jobAction("fail",a,{reported:rep,error:[b,...rest].filter(x=>x&&!x.startsWith("--")).join(" ")||"worker failed"}); stopHeartbeat(a); console.log(JSON.stringify(r)); }
+  else if (cmd === "fail-reported") { const r=await jobAction("fail",a,{reported:true,error:[b,...rest].join(" ")||"đã báo khách"}); stopHeartbeat(a); console.log(JSON.stringify(r)); }
+  else if (cmd === "fail-unreported") { const r=await jobAction("fail",a,{reported:false,error:[b,...rest].join(" ")||"chưa báo khách"}); stopHeartbeat(a); console.log(JSON.stringify(r)); }
   else if (cmd === "heartbeat") console.log(JSON.stringify(await jobAction("heartbeat",a)));
   else if (cmd === "metrics") console.log(JSON.stringify(await metrics()));
   else if (cmd === "typing") console.log(JSON.stringify(await typing(a,b||"processing")));
@@ -236,7 +276,10 @@ try {
   node laiber-staff.mjs queue                 # hàng đợi + metrics
   node laiber-staff.mjs claim [số-job]        # nhận job chữ song song, khóa theo message_id
   node laiber-staff.mjs image-queue           # hàng đợi tạo ảnh + metrics ảnh
-  node laiber-staff.mjs claim-image [số-job]  # nhận job ảnh (tối đa 16 song song, 1/khách)
+  node laiber-staff.mjs claim-image [số-job]  # nhận job ảnh (tối đa 16 song song, 1/khách), tự heartbeat nền 45s suốt quá trình tạo ảnh
+  node laiber-staff.mjs image-job <message_id> <đường-dẫn-ảnh> <username> [caption]  # gửi ảnh cho đúng job, heartbeat trong lúc gửi
+  node laiber-staff.mjs fail-reported <message_id> [lý-do]    # lỗi ĐÃ báo khách: đóng job, không requeue/báo trùng
+  node laiber-staff.mjs fail-unreported <message_id> [lý-do]  # lỗi CHƯA báo khách: requeue để xử lý tiếp
   node laiber-staff.mjs complete <message_id> # đánh dấu xong
   node laiber-staff.mjs fail <message_id>     # trả job về hàng đợi
   node laiber-staff.mjs heartbeat <message_id># gia hạn khóa 120s

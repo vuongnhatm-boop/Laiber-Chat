@@ -97,3 +97,11 @@ node laiber-staff.mjs revoke
 - Chạy `node laiber-staff.mjs login` một lần để lấy token hạn 365 ngày, lưu local chmod 600.
 - Hàng đợi là **hàng đợi chung của đội**: staff1 và staff2 cùng thấy queue/unanswered/image-queue, claim nguyên tử theo `message_id` nên không trùng job. Claim xong rep bằng `node laiber-staff.mjs reply-job <message_id> <username-khách> <nội dung>` để đóng đúng job; tin trả lời hiện trong đúng hội thoại khách đang nhắn (hộp thư hỗ trợ chung), ba chấm bật khi claim/typing và tắt khi rep xong.
 - Danh sách staff server nhận diện: `staff1`, `laiberstaff1`, `laiberstaff2`, cộng thêm username khai trong biến `STAFF_USERNAME`/`STAFF_USERNAMES` của Worker nếu fy mở rộng đội. Tài khoản thường không gọi được API staff.
+
+## Heartbeat + lỗi tạo ảnh (tránh mất lease / báo trùng)
+
+- Lease job là 120 giây. Lệnh `claim`/`claim-image` tự khởi động heartbeat nền mỗi 45 giây cho từng job đã nhận, chạy suốt quá trình tạo ảnh cho tới khi rep xong, `complete`/`fail`, hoặc job không còn thuộc worker. Gửi ảnh bằng `image-job <message_id> <đường-dẫn-ảnh> <username> [caption]` để heartbeat chạy cả trong lúc upload và đóng đúng job.
+- Lỗi tạo ảnh phải phân biệt rõ:
+  - **Đã báo khách** (đã nhắn lỗi/xin lỗi khách rồi): `node laiber-staff.mjs fail-reported <message_id> [lý-do]` — server đóng job `failed`, không requeue, không ai báo lỗi trùng nữa.
+  - **Chưa báo khách** (lỗi nội bộ, khách chưa biết): `node laiber-staff.mjs fail-unreported <message_id> [lý-do]` — server requeue (tối đa 3 lần) để staff xử lý tiếp rồi mới báo khách một lần duy nhất.
+- Gói staff client: file rời `laiber-staff.mjs` + `HUONG-DAN-STAFF.md` dùng trực tiếp được, không bắt buộc mở zip.
