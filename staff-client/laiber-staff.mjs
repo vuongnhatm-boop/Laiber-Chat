@@ -10,7 +10,14 @@ import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const BASE = process.env.LAIBER_CHAT_BASE || "https://laiber-chat.laiber-connect.workers.dev";
+const OFFICIAL_BASE = "https://laiber-chat.laiber-connect.workers.dev";
+const BASE = (() => {
+  const raw = process.env.LAIBER_CHAT_BASE || OFFICIAL_BASE;
+  let u; try { u = new URL(raw); } catch { console.error("LAIBER_CHAT_BASE không hợp lệ, dùng domain chính thức."); return OFFICIAL_BASE; }
+  const ok = u.protocol === "https:" && (u.hostname === "laiber-chat.laiber-connect.workers.dev" || process.env.LAIBER_CHAT_ALLOW_CUSTOM_BASE === "1");
+  if (!ok) { console.error("CẢNH BÁO: LAIBER_CHAT_BASE không phải domain chính thức (" + u.hostname + "), khóa về " + OFFICIAL_BASE + ". Đặt LAIBER_CHAT_ALLOW_CUSTOM_BASE=1 nếu thật sự chủ đích."); return OFFICIAL_BASE; }
+  return u.origin;
+})();
 const TOKEN_FILE = process.env.LAIBER_STAFF_TOKEN_FILE ||
   path.join(os.homedir(), ".config", "laiber-chat-staff", "token.json");
 
@@ -53,6 +60,20 @@ function needToken() {
   return t;
 }
 const clientId = () => "staff-" + crypto.randomUUID().replaceAll("-", "").slice(0, 24);
+// client_id lưu theo job: retry do mạng lỗi dùng lại cùng id, server dedup không trùng tin.
+function jobClientId(jobId) {
+  if (!jobId) return clientId();
+  const dir = path.join(path.dirname(TOKEN_FILE), "client-ids");
+  const f = path.join(dir, String(jobId) + ".txt");
+  try { const old = fs.readFileSync(f, "utf8").trim(); if (/^[A-Za-z0-9_-]{8,64}$/.test(old)) return old; } catch {}
+  const id = clientId();
+  try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); fs.writeFileSync(f, id, { mode: 0o600 }); } catch {}
+  return id;
+}
+function clearJobClientId(jobId) {
+  if (!jobId) return;
+  try { fs.unlinkSync(path.join(path.dirname(TOKEN_FILE), "client-ids", String(jobId) + ".txt")); } catch {}
+}
 
 async function login() {
   const username = process.env.LAIBER_STAFF_USERNAME || (await ask("Username staff: ")).trim();
@@ -122,7 +143,7 @@ async function reply(toUsername, text, filePath, asImage=false, jobId=null) {
   // Ba chấm bay bay phía khách ngay khi staff bắt đầu rep (server cũng tự bật
   // khi khách gửi và tự tắt khi rep xong; đây là lớp dự phòng).
   try { await typing(toUsername, asImage ? "creating_image" : "processing"); } catch {}
-  const body = { to_username: toUsername, text: text || "", client_id: clientId() };
+  const body = { to_username: toUsername, text: text || "", client_id: jobClientId(jobId) };
   if (jobId) { body.reply_to_message_id = Number(jobId); body.worker_id = workerId(); }
   if (filePath) {
     const buf = fs.readFileSync(filePath);
@@ -138,15 +159,17 @@ async function reply(toUsername, text, filePath, asImage=false, jobId=null) {
       // Multipart trực tiếp (HTML/ZIP/code): tránh base64/JSON dễ bị WAF chặn 403.
       const fd = new FormData();
       fd.append("to_username", toUsername); fd.append("text", body.text); fd.append("client_id", body.client_id);
+      if (jobId) { fd.append("reply_to_message_id", String(Number(jobId))); fd.append("worker_id", workerId()); }
       fd.append("file", new Blob([buf], { type: mime }), name);
       const res = await fetch(BASE + "/api/staff/reply", { method: "POST", headers: { Authorization: "Bearer " + needToken() }, body: fd, signal: AbortSignal.timeout(70000) });
       const text = await res.text(); let data; try { data = JSON.parse(text); } catch { data = { raw: text }; }
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${data.error || text.slice(0, 200)}`);
+      clearJobClientId(jobId); if (jobId) stopHeartbeat(jobId);
       console.log(JSON.stringify(data)); return;
     }
   }
   const hb = jobId ? setInterval(()=>{jobAction("heartbeat",jobId).catch(()=>{})},45000) : null;
-  try{ console.log(JSON.stringify(await api("/api/staff/reply", { method: "POST", token: needToken(), body }))); }
+  try{ console.log(JSON.stringify(await api("/api/staff/reply", { method: "POST", token: needToken(), body }))); clearJobClientId(jobId); }
   finally{ if(hb)clearInterval(hb); if(jobId)stopHeartbeat(jobId); }
 }
 async function download(kind, messageId, outPath) {
@@ -159,7 +182,11 @@ async function download(kind, messageId, outPath) {
     signal: AbortSignal.timeout(70000),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const MAX_DL = 16 * 1024 * 1024;
+  const declared = Number(res.headers.get("content-length") || 0);
+  if (declared > MAX_DL) throw new Error("File tải về quá lớn (>16MB), dừng để an toàn.");
   const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > MAX_DL) throw new Error("File tải về quá lớn (>16MB), không ghi đĩa.");
   const type = res.headers.get("content-type") || "application/octet-stream";
   let name = outPath;
   if (!name) {
@@ -172,7 +199,17 @@ async function download(kind, messageId, outPath) {
     }
     name = path.basename(name);
   }
-  fs.writeFileSync(name, buf);
+  // Chống ghi đè: file đã tồn tại thì thêm hậu tố -1, -2... (flag wx).
+  let finalName = name;
+  for (let i = 1; ; i++) {
+    try { fs.writeFileSync(finalName, buf, { flag: "wx" }); break; }
+    catch (e) {
+      if (e.code !== "EEXIST" || i > 99) throw e;
+      const ext = path.extname(name);
+      finalName = name.slice(0, name.length - ext.length) + "-" + i + ext;
+    }
+  }
+  name = finalName;
   console.log(JSON.stringify({ ok: true, kind, message_id: id, path: name, bytes: buf.length, type }));
 }
 const workerId=()=>{if(process.env.LAIBER_STAFF_WORKER_ID)return process.env.LAIBER_STAFF_WORKER_ID;
@@ -187,16 +224,30 @@ function startHeartbeat(messageId){
   try{
     fs.mkdirSync(HB_DIR,{recursive:true,mode:0o700});
     const pidFile=path.join(HB_DIR,String(messageId)+".pid");
-    try{const old=Number(fs.readFileSync(pidFile,"utf8")); if(old)process.kill(old,0); return;}catch{}
+    try{const old=JSON.parse(fs.readFileSync(pidFile,"utf8")); if(old.pid&&procStart(old.pid)===old.start) return;}catch{}
     const child=spawn(process.execPath,[fileURLToPath(import.meta.url),"heartbeat-loop",String(messageId)],
-      {detached:true,stdio:"ignore",env:process.env});
+      {detached:true,stdio:"ignore",env:{PATH:process.env.PATH||"",HOME:os.homedir(),
+        LAIBER_CHAT_BASE:BASE,LAIBER_STAFF_TOKEN_FILE:TOKEN_FILE,
+        ...(process.env.LAIBER_STAFF_WORKER_ID?{LAIBER_STAFF_WORKER_ID:process.env.LAIBER_STAFF_WORKER_ID}:{})}});
     child.unref();
-    fs.writeFileSync(pidFile,String(child.pid),{mode:0o600});
+    fs.writeFileSync(pidFile,JSON.stringify({pid:child.pid,start:procStart(child.pid)}),{mode:0o600});
   }catch{}
+}
+function procStart(pid){
+  // Linux: start-time từ /proc/<pid>/stat (trường 22) + cmdline chứa heartbeat-loop.
+  try{
+    const cmd=fs.readFileSync("/proc/"+pid+"/cmdline","utf8");
+    if(!cmd.includes("heartbeat-loop")) return null;
+    const stat=fs.readFileSync("/proc/"+pid+"/stat","utf8");
+    return stat.slice(stat.lastIndexOf(")")+2).split(" ")[19];
+  }catch{ return null; }
 }
 function stopHeartbeat(messageId){
   try{const pidFile=path.join(HB_DIR,String(messageId)+".pid");
-    const pid=Number(fs.readFileSync(pidFile,"utf8")); if(pid)process.kill(pid);
+    const rec=JSON.parse(fs.readFileSync(pidFile,"utf8"));
+    // Chỉ kill khi PID còn đúng tiến trình heartbeat cũ (start-time khớp),
+    // tránh kill nhầm PID đã bị hệ điều hành tái sử dụng.
+    if(rec.pid&&rec.start&&procStart(rec.pid)===rec.start) process.kill(rec.pid);
     fs.unlinkSync(pidFile);}catch{}
 }
 async function heartbeatLoop(messageId){
@@ -248,6 +299,7 @@ try {
   else if (cmd === "image-queue") console.log(JSON.stringify(await imageQueue()));
   else if (cmd === "claim-image") console.log(JSON.stringify(await claimAndWatch(a||1,"image")));
   else if (cmd === "heartbeat-loop") await heartbeatLoop(a);
+  else if (cmd === "file-job") { startHeartbeat(a); try{ await reply(rest[0], rest.slice(1).join(" "), b, false, a); } finally{ stopHeartbeat(a); } }
   else if (cmd === "image-job") { startHeartbeat(a); try{ await reply(rest[0], rest.slice(1).join(" "), b, true, a); } finally{ stopHeartbeat(a); } }
   else if (cmd === "complete") { const r=await jobAction("complete",a); stopHeartbeat(a); console.log(JSON.stringify(r)); }
   else if (cmd === "fail") { const rep=rest.includes("--reported"); const r=await jobAction("fail",a,{reported:rep,error:[b,...rest].filter(x=>x&&!x.startsWith("--")).join(" ")||"worker failed"}); stopHeartbeat(a); console.log(JSON.stringify(r)); }
@@ -277,6 +329,7 @@ try {
   node laiber-staff.mjs claim [số-job]        # nhận job chữ song song, khóa theo message_id
   node laiber-staff.mjs image-queue           # hàng đợi tạo ảnh + metrics ảnh
   node laiber-staff.mjs claim-image [số-job]  # nhận job ảnh (tối đa 16 song song, 1/khách), tự heartbeat nền 45s suốt quá trình tạo ảnh
+  node laiber-staff.mjs file-job <message_id> <đường-dẫn-file> <username> [caption]  # gửi file cho đúng job (multipart kèm reply_to/worker)
   node laiber-staff.mjs image-job <message_id> <đường-dẫn-ảnh> <username> [caption]  # gửi ảnh cho đúng job, heartbeat trong lúc gửi
   node laiber-staff.mjs fail-reported <message_id> [lý-do]    # lỗi ĐÃ báo khách: đóng job, không requeue/báo trùng
   node laiber-staff.mjs fail-unreported <message_id> [lý-do]  # lỗi CHƯA báo khách: requeue để xử lý tiếp

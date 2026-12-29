@@ -105,3 +105,11 @@ node laiber-staff.mjs revoke
   - **Đã báo khách** (đã nhắn lỗi/xin lỗi khách rồi): `node laiber-staff.mjs fail-reported <message_id> [lý-do]` — server đóng job `failed`, không requeue, không ai báo lỗi trùng nữa.
   - **Chưa báo khách** (lỗi nội bộ, khách chưa biết): `node laiber-staff.mjs fail-unreported <message_id> [lý-do]` — server requeue (tối đa 3 lần) để staff xử lý tiếp rồi mới báo khách một lần duy nhất.
 - Gói staff client: file rời `laiber-staff.mjs` + `HUONG-DAN-STAFF.md` dùng trực tiếp được, không bắt buộc mở zip.
+
+## An toàn client (góp ý Việc Nga, 2026-12-29)
+- `LAIBER_CHAT_BASE` bị khóa về domain chính thức `https://laiber-chat.laiber-connect.workers.dev`; đặt domain khác sẽ bị cảnh báo và bỏ qua (trừ khi chủ đích đặt `LAIBER_CHAT_ALLOW_CUSTOM_BASE=1`).
+- `client_id` được lưu theo từng job: retry khi mạng lỗi dùng lại cùng id nên server dedup, không gửi trùng tin; gửi thành công mới xóa.
+- Gửi file cho job đã claim dùng `file-job <message_id> <đường-dẫn-file> <username> [caption]` (multipart kèm `reply_to_message_id` + `worker_id`, như `image-job`).
+- Tiến trình heartbeat nền chỉ nhận env tối thiểu (không password/token); dừng heartbeat kiểm tra command + start-time của PID, tránh kill nhầm PID tái sử dụng.
+- `download-image`/`download-file` không ghi đè file có sẵn (tự thêm `-1`, `-2`...) và chặn tải quá 16MB.
+- Ảnh gửi cho khách: tối đa **1,5MB sau nén, mục tiêu ≤650KB, tối đa 1280px** (không phải 8MB — 8MB là giới hạn file đính kèm).
