@@ -172,7 +172,8 @@ async function download(kind, messageId, outPath) {
 }
 const workerId=()=>process.env.LAIBER_STAFF_WORKER_ID||("worker-"+os.hostname()).slice(0,80);
 async function queue(){return api("/api/staff/queue?limit=50",{token:needToken()});}
-async function claim(limit=1){return api("/api/staff/claim",{method:"POST",token:needToken(),body:{worker_id:workerId(),limit:Number(limit)||1}});}
+async function claim(limit=1,kind){return api("/api/staff/claim",{method:"POST",token:needToken(),body:{worker_id:workerId(),limit:Number(limit)||1,kind}});}
+async function imageQueue(){return api("/api/staff/image-queue?limit=100",{token:needToken()});}
 async function jobAction(action,messageId){return api("/api/staff/"+action,{method:"POST",token:needToken(),body:{worker_id:workerId(),message_id:Number(messageId)}});}
 async function metrics(){return api("/api/staff/metrics",{token:needToken()});}
 async function typing(toUsername,state="processing"){
@@ -203,6 +204,8 @@ try {
   else if (cmd === "download-file") await download("file", a, b);
   else if (cmd === "queue") console.log(JSON.stringify(await queue()));
   else if (cmd === "claim") console.log(JSON.stringify(await claim(a)));
+  else if (cmd === "image-queue") console.log(JSON.stringify(await imageQueue()));
+  else if (cmd === "claim-image") console.log(JSON.stringify(await claim(a||1,"image")));
   else if (cmd === "complete") console.log(JSON.stringify(await jobAction("complete",a)));
   else if (cmd === "fail") console.log(JSON.stringify(await jobAction("fail",a)));
   else if (cmd === "heartbeat") console.log(JSON.stringify(await jobAction("heartbeat",a)));
@@ -225,7 +228,9 @@ try {
   node laiber-staff.mjs download-image <message_id> [đường-dẫn-ra]  # tải ảnh khách gửi cho staff
   node laiber-staff.mjs download-file <message_id> [đường-dẫn-ra]   # tải file/PDF khách gửi cho staff
   node laiber-staff.mjs queue                 # hàng đợi + metrics
-  node laiber-staff.mjs claim [số-job]        # nhận job song song, khóa theo message_id
+  node laiber-staff.mjs claim [số-job]        # nhận job chữ song song, khóa theo message_id
+  node laiber-staff.mjs image-queue           # hàng đợi tạo ảnh + metrics ảnh
+  node laiber-staff.mjs claim-image [số-job]  # nhận job ảnh (tối đa 16 song song, 1/khách)
   node laiber-staff.mjs complete <message_id> # đánh dấu xong
   node laiber-staff.mjs fail <message_id>     # trả job về hàng đợi
   node laiber-staff.mjs heartbeat <message_id># gia hạn khóa 120s

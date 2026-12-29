@@ -3,7 +3,7 @@
 Live: https://laiber-chat.laiber-connect.workers.dev
 Cần: Node ≥ 18. Gói này **không chứa mật khẩu/token** — staff1 tự đăng nhập bằng tài khoản staff của mình.
 
-## 1) Đăng nhập lấy token (1 lần, hạn 30 ngày)
+## 1) Đăng nhập lấy token (1 lần, hạn 365 ngày)
 ```bash
 node laiber-staff.mjs login
 ```
@@ -81,3 +81,11 @@ node laiber-staff.mjs revoke
 - Lệnh `file <username> <đường-dẫn> [caption]` gửi multipart trực tiếp, dùng được cho `.html/.htm/.zip` và code (`.js/.ts/.py/.java/.c/.cpp/.php/.go/.rs/.sh/.sql`...), tối đa 8MB.
 - API thô: `POST /api/staff/reply` multipart với field `file`, `to_username`, `text`, `client_id`; JSON base64 cũ vẫn hỗ trợ.
 - Khách preview HTML an toàn (script tắt), tải file giữ đúng tên/mime.
+
+## Hàng đợi tạo ảnh 100+ người (2026-12-28)
+- Token staff: `POST /api/staff/login` cấp token hạn **365 ngày**; staff tự login trong env của mình (`LAIBER_STAFF_USERNAME`/`LAIBER_STAFF_PASSWORD` từ secret store + `node laiber-staff.mjs login`), token lưu local chmod 600, không gửi qua chat.
+- Job ảnh: khách nhắn yêu cầu tạo/vẽ ảnh cho staff → `support_jobs.kind='image'`. Mỗi khách tối đa 1 job đang chạy + 2 chờ (chạm giới hạn báo rõ), toàn hệ thống chờ tối đa 500, song song tối đa 16 (cấu hình `IMAGE_PARALLEL`), quá tải trả 429 + `Retry-After`, chat chữ vẫn dùng bình thường.
+- Staff: `GET /api/staff/image-queue`, claim riêng `POST /api/staff/claim {kind:"image",worker_id,limit}` (client: `image-queue`, `claim-image`), lease/heartbeat/fail retry tối đa 3 như queue chữ; claim chữ mặc định không lấy job ảnh nên chat cơ bản không bị chặn.
+- Khách: `GET /api/image-jobs` (vị trí #n, số job phía trước, ETA "khoảng", trạng thái), `POST /api/image-jobs/cancel` hủy job đang chờ; realtime event `image_job` + ba chấm "đang tạo ảnh". Prompt giống hệt trong 10 phút được dedup dùng lại job cũ; `client_id` chống gửi trùng.
+- Metrics: `/api/staff/metrics` và `/health` có `image` queued/processing/done/failed/cancelled, oldest wait, wait/process p50/p95.
+- Giới hạn thật: hàng đợi chỉ xếp hàng công bằng, tốc độ cuối phụ thuộc quota model/staff xử lý.
