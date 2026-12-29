@@ -50,9 +50,11 @@ async function staffUser(request,env){
   }
   if(bt){
     const row=await env.DB.prepare("SELECT u.id,u.username,u.display_name FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?").bind(await sha256(bt),Date.now()).first();
-    if(row)return row;
+    if(row&&isStaffUsername(row.username,env))return row;
+    if(row)return null;
   }
-  return await currentUser(request,env);
+  const cu=await currentUser(request,env);
+  return cu&&isStaffUsername(cu.username,env)?cu:null;
 }
 const staffBuckets=new Map();
 async function staffRate(env,userId,limit,bucket="api"){
@@ -162,9 +164,9 @@ async function claimJobs(env,staffId,workerId,limit,messageId,kindFilter){
   const rows=await env.DB.prepare(`SELECT message_id,customer_id,kind FROM (
     SELECT j.message_id,j.customer_id,j.kind,j.priority,j.created_at,
       ROW_NUMBER() OVER (PARTITION BY j.customer_id ORDER BY j.priority DESC,j.created_at ASC,j.message_id ASC) AS rn
-    FROM support_jobs j WHERE j.staff_id=? AND (j.status='queued' OR (j.status='processing' AND j.lease_until<?))
+    FROM support_jobs j WHERE (j.status='queued' OR (j.status='processing' AND j.lease_until<?))
       AND (?='all' OR COALESCE(j.kind,'text')=?)
-   ) ORDER BY rn ASC,priority DESC,created_at ASC,message_id ASC LIMIT ?`).bind(staffId,now,kf,kf,Math.min(200,limit*10)).all();
+   ) ORDER BY rn ASC,priority DESC,created_at ASC,message_id ASC LIMIT ?`).bind(now,kf,kf,Math.min(200,limit*10)).all();
   candidates=rows.results;
  }
  const claimed=[];
@@ -173,12 +175,12 @@ async function claimJobs(env,staffId,workerId,limit,messageId,kindFilter){
   const par=imageParallelLimit(env);
   const r=await env.DB.prepare(`UPDATE support_jobs SET status='processing',claimed_by=?,claimed_at=?,lease_until=?,
     started_at=COALESCE(started_at,?),attempts=attempts+1,last_error=NULL
-    WHERE message_id=? AND staff_id=? AND (status='queued' OR (status='processing' AND lease_until<?))
+    WHERE message_id=? AND (status='queued' OR (status='processing' AND lease_until<?))
     AND (COALESCE(kind,'text')<>'image' OR (
       (SELECT COUNT(*) FROM support_jobs WHERE kind='image' AND status='processing' AND lease_until>? AND message_id<>?)<?
       AND NOT EXISTS(SELECT 1 FROM support_jobs o WHERE o.kind='image' AND o.status='processing' AND o.lease_until>? AND o.customer_id=support_jobs.customer_id AND o.message_id<>support_jobs.message_id)
     ))`)
-   .bind(workerId,now,lease,now,c.message_id,staffId,now,now,c.message_id,par,now).run();
+   .bind(workerId,now,lease,now,c.message_id,now,now,c.message_id,par,now).run();
   if(r.meta?.changes){
    const job=await env.DB.prepare(`SELECT j.*,m.text,m.sender_id,m.receiver_id,m.created_at AS message_created_at,
      u.username AS customer_username,u.display_name AS customer_display_name,
@@ -187,7 +189,7 @@ async function claimJobs(env,staffId,workerId,limit,messageId,kindFilter){
      FROM support_jobs j JOIN messages m ON m.id=j.message_id JOIN users u ON u.id=j.customer_id
      LEFT JOIN message_images i ON i.message_id=j.message_id LEFT JOIN message_files f ON f.message_id=j.message_id
      WHERE j.message_id=?`).bind(c.message_id).first();
-   if(job){claimed.push({...job,image_url:job.has_image?"/api/image?id="+job.message_id:null,file_url:job.has_file?"/api/file?id="+job.message_id:null,wait_ms:Math.max(0,now-job.created_at)});if(job.kind==='image'){await notifyTyping(env,staffId,job.customer_id,'creating_image');notifyImageJob(env,job.message_id).catch(()=>{});}}
+   if(job){claimed.push({...job,image_url:job.has_image?"/api/image?id="+job.message_id:null,file_url:job.has_file?"/api/file?id="+job.message_id:null,wait_ms:Math.max(0,now-job.created_at)});if(job.kind==='image'){await notifyTyping(env,job.staff_id,job.customer_id,'creating_image');notifyImageJob(env,job.message_id).catch(()=>{});}}
   }
  }
  return claimed;
@@ -197,26 +199,26 @@ async function finishJob(env,staffId,messageId,workerId,error){
  if(error){
   const r=await env.DB.prepare(`UPDATE support_jobs SET status=CASE WHEN attempts>=3 THEN 'failed' ELSE 'queued' END,
    claimed_by=NULL,lease_until=NULL,last_error=?,finished_at=CASE WHEN attempts>=3 THEN ? ELSE NULL END
-   WHERE message_id=? AND staff_id=? AND status='processing' AND claimed_by=?`)
-   .bind(String(error).slice(0,300),now,messageId,staffId,workerId).run();
+   WHERE message_id=? AND status='processing' AND claimed_by=?`)
+   .bind(String(error).slice(0,300),now,messageId,workerId).run();
   if(r.meta?.changes)notifyImageJob(env,messageId).catch(()=>{});return !!r.meta?.changes;
  }
  const r=await env.DB.prepare(`UPDATE support_jobs SET status='done',finished_at=?,lease_until=NULL,last_error=NULL
-  WHERE message_id=? AND staff_id=? AND status IN ('queued','processing')
-  AND (claimed_by IS NULL OR claimed_by=?)`).bind(now,messageId,staffId,workerId).run();
+  WHERE message_id=? AND status IN ('queued','processing')
+  AND (claimed_by IS NULL OR claimed_by=?)`).bind(now,messageId,workerId).run();
  if(r.meta?.changes)notifyImageJob(env,messageId).catch(()=>{});
  return !!r.meta?.changes;
 }
 function percentile(sorted,q){if(!sorted.length)return null;return sorted[Math.min(sorted.length-1,Math.floor(q*sorted.length))];}
 async function queueMetrics(env,staffId){
  await ensureQueue(env);const now=Date.now();
- if(metricsCache.data&&now-metricsCache.at<5000&&metricsCache.staffId===staffId)return metricsCache.data;
+ if(metricsCache.data&&now-metricsCache.at<5000)return metricsCache.data;
  const counts=await env.DB.prepare(`SELECT status,COUNT(*) AS c,MIN(created_at) AS oldest FROM support_jobs
-  WHERE staff_id=? GROUP BY status`).bind(staffId).all();
+  GROUP BY status`).all();
  const by={};let oldestQueued=null;
  for(const r of counts.results){by[r.status]=r.c;if(r.status==="queued")oldestQueued=r.oldest;}
  const done=await env.DB.prepare(`SELECT created_at,started_at,finished_at,lane FROM support_jobs
-  WHERE staff_id=? AND status='done' AND finished_at>? ORDER BY finished_at DESC LIMIT 500`).bind(staffId,now-3600000).all();
+  WHERE status='done' AND finished_at>? ORDER BY finished_at DESC LIMIT 500`).bind(now-3600000).all();
  const waits=[],procs=[];
  for(const r of done.results){if(r.started_at)waits.push(Math.max(0,r.started_at-r.created_at));if(r.started_at&&r.finished_at)procs.push(Math.max(0,r.finished_at-r.started_at));}
  waits.sort((a,b)=>a-b);procs.sort((a,b)=>a-b);
@@ -225,8 +227,8 @@ async function queueMetrics(env,staffId){
   last_hour:{completed:done.results.length,wait_p50_ms:percentile(waits,.5),wait_p95_ms:percentile(waits,.95),
    process_p50_ms:percentile(procs,.5),process_p95_ms:percentile(procs,.95)},
   limits:QUEUE_LIMITS};
- try{const ic=await env.DB.prepare(`SELECT status,COUNT(*) AS c,MIN(created_at) AS oldest FROM support_jobs WHERE staff_id=? AND kind='image' GROUP BY status`).bind(staffId).all();const ib={};let io=null;for(const r of ic.results){ib[r.status]=r.c;if(r.status==='queued')io=r.oldest;}const idn=await env.DB.prepare(`SELECT created_at,started_at,finished_at FROM support_jobs WHERE staff_id=? AND kind='image' AND status='done' AND finished_at>? ORDER BY finished_at DESC LIMIT 500`).bind(staffId,now-3600000).all();const iw=[],ip=[];for(const r of idn.results){if(r.started_at)iw.push(Math.max(0,r.started_at-r.created_at));if(r.started_at&&r.finished_at)ip.push(Math.max(0,r.finished_at-r.started_at));}iw.sort((a,b)=>a-b);ip.sort((a,b)=>a-b);data.image={queued:ib.queued||0,processing:ib.processing||0,done:ib.done||0,failed:ib.failed||0,cancelled:ib.cancelled||0,oldest_queued_wait_ms:io?Math.max(0,now-io):0,parallel_limit:imageParallelLimit(env),per_customer:{running:QUEUE_LIMITS.imagePerCustomerRunning,waiting:QUEUE_LIMITS.imagePerCustomerWaiting},global_waiting_limit:QUEUE_LIMITS.imageGlobalWaiting,last_hour:{completed:idn.results.length,wait_p50_ms:percentile(iw,.5),wait_p95_ms:percentile(iw,.95),process_p50_ms:percentile(ip,.5),process_p95_ms:percentile(ip,.95)}};}catch(e){data.image={error:String(e&&e.message||e)};}
- metricsCache={at:now,staffId,data};return data;
+ try{const ic=await env.DB.prepare(`SELECT status,COUNT(*) AS c,MIN(created_at) AS oldest FROM support_jobs WHERE kind='image' GROUP BY status`).all();const ib={};let io=null;for(const r of ic.results){ib[r.status]=r.c;if(r.status==='queued')io=r.oldest;}const idn=await env.DB.prepare(`SELECT created_at,started_at,finished_at FROM support_jobs WHERE kind='image' AND status='done' AND finished_at>? ORDER BY finished_at DESC LIMIT 500`).bind(now-3600000).all();const iw=[],ip=[];for(const r of idn.results){if(r.started_at)iw.push(Math.max(0,r.started_at-r.created_at));if(r.started_at&&r.finished_at)ip.push(Math.max(0,r.finished_at-r.started_at));}iw.sort((a,b)=>a-b);ip.sort((a,b)=>a-b);data.image={queued:ib.queued||0,processing:ib.processing||0,done:ib.done||0,failed:ib.failed||0,cancelled:ib.cancelled||0,oldest_queued_wait_ms:io?Math.max(0,now-io):0,parallel_limit:imageParallelLimit(env),per_customer:{running:QUEUE_LIMITS.imagePerCustomerRunning,waiting:QUEUE_LIMITS.imagePerCustomerWaiting},global_waiting_limit:QUEUE_LIMITS.imageGlobalWaiting,last_hour:{completed:idn.results.length,wait_p50_ms:percentile(iw,.5),wait_p95_ms:percentile(iw,.95),process_p50_ms:percentile(ip,.5),process_p95_ms:percentile(ip,.95)}};}catch(e){data.image={error:String(e&&e.message||e)};}
+ metricsCache={at:now,staffId:'shared',data};return data;
 }
 async function drainBotQueue(env,botId){
  // Bounded in-isolate concurrency; D1 claim locks remain the source of truth,
@@ -1429,7 +1431,7 @@ var SVG_MOON='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke
 var SVG_PIN='<svg class="pinIcon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M16 3l5 5-2 2-3-1-4 4 1 5-2 2-4-5-4 4-1-1 4-4-5-4 2-2 5 1 4-4-1-3 2-2z"/></svg>';
 
 function hashId(u){var s=String(u.username||u.id||"0"),h=0;for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h}
-function isStaff(u){return !!(u&&(u.is_staff||/^laiberstaff|^staff1$/i.test(u.username||"")))}
+function isStaff(u){return !!(u&&(u.is_staff||/^laiberstaff[12]$|^staff1$/i.test(u.username||"")))}
 function avatarStyle(u){return isStaff(u)?"background:#e8f3fd":("background:"+GRADIENTS[hashId(u)%GRADIENTS.length])}
 function avatarInner(u){return isStaff(u)?'<img src="'+LAIBER_AVATAR+'" alt="'+esc(u.display_name||"Staff")+'">':esc(initials(u.display_name))}
 function setAvatar(el,u){el.setAttribute("style",avatarStyle(u));el.innerHTML=avatarInner(u)}
@@ -2859,10 +2861,26 @@ async function mapMessageThread(env,messageId,threadId,userId,titleHint){
   }
 }
 
+function staffUsernames(env) {
+  const set = new Set(["staff1", "laiberstaff1", "laiberstaff2"]);
+  for (const v of [env && env.STAFF_USERNAME, env && env.STAFF_USERNAMES]) {
+    for (const part of String(v || "").split(",")) {
+      const u = part.trim().toLowerCase();
+      if (u) set.add(u);
+    }
+  }
+  return [...set];
+}
 function isStaffUsername(username, env) {
   const u = String(username || "").trim().toLowerCase();
-  const configured = String((env && env.STAFF_USERNAME) || "staff1").trim().toLowerCase();
-  return !!(u && (u === configured || u === "staff1" || u === "laiberstaff1" || /^laiberstaff\d*$/.test(u)));
+  return !!u && staffUsernames(env).includes(u);
+}
+async function staffIds(env) {
+  const names = staffUsernames(env);
+  const rows = await env.DB.prepare(
+    "SELECT id FROM users WHERE LOWER(username) IN (" + names.map(() => "?").join(",") + ")"
+  ).bind(...names).all();
+  return (rows.results || []).map(r => r.id);
 }
 let socialTablesReady = false;
 async function ensureSocialTables(env) {
@@ -2873,7 +2891,7 @@ async function ensureSocialTables(env) {
     env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_friendships_b ON friendships(user_b, status)"),
     env.DB.prepare("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE username='laiber')"),
     env.DB.prepare("DELETE FROM users WHERE username='laiber'"),
-    env.DB.prepare("UPDATE users SET display_name='LAI' WHERE LOWER(username) IN ('staff1','laiberstaff1',?) OR LOWER(username) LIKE 'laiberstaff%'").bind(String((env && env.STAFF_USERNAME) || "staff1").trim().toLowerCase())
+    env.DB.prepare("UPDATE users SET display_name='LAI' WHERE LOWER(username) IN ('staff1','laiberstaff1')")
   ]);
   socialTablesReady = true;
 }
@@ -3100,7 +3118,8 @@ export default {
         if (await attemptBlocked(env, loginKey, 8, 15*60000) || await attemptBlocked(env, loginUserKey, 30, 15*60000)) return json({ error: "Đăng nhập sai quá nhiều lần" }, 429);
         const user = await env.DB.prepare("SELECT * FROM users WHERE username=?").bind(username).first();
         let ok=false;
-        if(user){ const { hash } = await hashPassword(password, user.pass_salt); ok=timingSafeEqual(hash,user.pass_hash); }
+        if(user&&isStaffUsername(user.username,env)){ const { hash } = await hashPassword(password, user.pass_salt); ok=timingSafeEqual(hash,user.pass_hash); }
+        else if(user){ await hashPassword(password, user.pass_salt); }
         else await hashPassword(password, "AAAAAAAAAAAAAAAAAAAAAA==");
         if(!ok){ await attemptHit(env,loginKey,15*60000); await attemptHit(env,loginUserKey,15*60000); return json({error:"Sai tên đăng nhập hoặc mật khẩu"},401); }
         await env.DB.prepare("DELETE FROM login_attempts WHERE k IN (?,?)").bind(loginKey,loginUserKey).run();
@@ -3138,17 +3157,19 @@ export default {
           // BẤT KỂ đã xem (read_at) hay chưa. Trước đây lọc read_at IS NULL nên tin staff
           // đã mở trên web biến mất khỏi poll — staff API không bắt được để trả lời.
           // Muốn chỉ tin chưa được staff trả lời: dùng /api/staff/unanswered.
+          const sIds=await staffIds(env); if(!sIds.includes(staff.id))sIds.push(staff.id);
+          const sPh=sIds.map(()=>'?').join(',');
           const queryMsgs=()=>env.DB.prepare(`SELECT m.id,m.sender_id,m.receiver_id,m.text,m.created_at,m.read_at,m.client_id,
               u.username AS sender_username,u.display_name AS sender_display_name,
               CASE WHEN m.read_at IS NULL THEN 0 ELSE 1 END AS read,
-              CASE WHEN EXISTS(SELECT 1 FROM messages r WHERE r.sender_id=? AND r.receiver_id=m.sender_id AND r.id>m.id) THEN 1 ELSE 0 END AS answered,
+              CASE WHEN EXISTS(SELECT 1 FROM messages r WHERE r.sender_id IN (${sPh}) AND r.receiver_id=m.sender_id AND r.id>m.id) THEN 1 ELSE 0 END AS answered,
               CASE WHEN i.message_id IS NULL THEN 0 ELSE 1 END AS has_image,i.mime AS image_mime,i.width AS image_width,i.height AS image_height,
               CASE WHEN f.message_id IS NULL THEN 0 ELSE 1 END AS has_file,f.name AS file_name,f.mime AS file_mime,f.size AS file_size
               FROM messages m JOIN users u ON u.id=m.sender_id LEFT JOIN message_images i ON i.message_id=m.id LEFT JOIN message_files f ON f.message_id=m.id
-              WHERE m.receiver_id=? AND m.id>?
+              WHERE m.receiver_id IN (${sPh}) AND m.id>?
                 AND (?='' OR u.username=?)
-                AND (?<>'unanswered' OR NOT EXISTS(SELECT 1 FROM messages r2 WHERE r2.sender_id=? AND r2.receiver_id=m.sender_id AND r2.id>m.id))
-              ORDER BY m.id ASC LIMIT ?`).bind(staff.id,staff.id,after,fromUsername,fromUsername,mode,staff.id,limit).all();
+                AND (?<>'unanswered' OR NOT EXISTS(SELECT 1 FROM messages r2 WHERE r2.sender_id IN (${sPh}) AND r2.receiver_id=m.sender_id AND r2.id>m.id))
+              ORDER BY m.id ASC LIMIT ?`).bind(...sIds,...sIds,after,fromUsername,fromUsername,mode,...sIds,limit).all();
           let rows=await queryMsgs();
           if(!rows.results.length&&wait>0&&env.REALTIME){
             // Wait on the Durable Object signal instead of scanning D1 every 2s:
@@ -3174,8 +3195,8 @@ export default {
             CASE WHEN f.message_id IS NULL THEN 0 ELSE 1 END AS has_file,f.name AS file_name,f.mime AS file_mime,f.size AS file_size
             FROM support_jobs j JOIN messages m ON m.id=j.message_id JOIN users u ON u.id=j.customer_id
             LEFT JOIN message_images i ON i.message_id=j.message_id LEFT JOIN message_files f ON f.message_id=j.message_id
-            WHERE j.staff_id=? AND j.status IN ('queued','processing')
-            ORDER BY j.priority DESC,j.created_at ASC,j.message_id ASC LIMIT ?`).bind(staff.id,limit).all();
+            WHERE j.status IN ('queued','processing')
+            ORDER BY j.priority DESC,j.created_at ASC,j.message_id ASC LIMIT ?`).bind(limit).all();
           const now=Date.now();
           return json({ok:true,jobs:rows.results.map(j=>({...j,wait_ms:Math.max(0,now-j.created_at),image_url:j.has_image?"/api/image?id="+j.message_id:null,file_url:j.has_file?"/api/file?id="+j.message_id:null})),metrics:await queueMetrics(env,staff.id)});
         }
@@ -3193,8 +3214,8 @@ export default {
           const workerId=/^[A-Za-z0-9_.:-]{1,80}$/.test(String(b.worker_id||""))?String(b.worker_id):"staff-"+staff.id;
           if(!messageId)return json({error:"Thiếu message_id"},400);
           if(path.endsWith("/heartbeat")){
-            await ensureQueue(env);const r=await env.DB.prepare(`UPDATE support_jobs SET lease_until=? WHERE message_id=? AND staff_id=? AND status='processing' AND claimed_by=?`)
-              .bind(Date.now()+QUEUE_LIMITS.leaseMs,messageId,staff.id,workerId).run();
+            await ensureQueue(env);const r=await env.DB.prepare(`UPDATE support_jobs SET lease_until=? WHERE message_id=? AND status='processing' AND claimed_by=?`)
+              .bind(Date.now()+QUEUE_LIMITS.leaseMs,messageId,workerId).run();
             return r.meta?.changes?json({ok:true,message_id:messageId,lease_ms:QUEUE_LIMITS.leaseMs}):json({error:"Job không thuộc worker này hoặc đã hết khóa"},409);
           }
           const ok=await finishJob(env,staff.id,messageId,workerId,path.endsWith("/fail")?(b.error||"worker failed"):null);
@@ -3202,9 +3223,21 @@ export default {
         }
         if(path==="/api/staff/image-queue"&&request.method==="GET"){
           await ensureQueue(env);const limit=Math.min(200,Math.max(1,parseInt(url.searchParams.get("limit")||"100",10)||100));
-          const rows=await env.DB.prepare(`SELECT j.message_id,j.customer_id,j.status,j.attempts,j.created_at,j.started_at,j.lease_until,m.text AS prompt,u.username AS customer_username FROM support_jobs j JOIN messages m ON m.id=j.message_id JOIN users u ON u.id=j.customer_id WHERE j.staff_id=? AND j.kind='image' AND j.status IN ('queued','processing') ORDER BY j.created_at ASC,j.message_id ASC LIMIT ?`).bind(staff.id,limit).all();
+          const rows=await env.DB.prepare(`SELECT j.message_id,j.customer_id,j.status,j.attempts,j.created_at,j.started_at,j.lease_until,m.text AS prompt,u.username AS customer_username FROM support_jobs j JOIN messages m ON m.id=j.message_id JOIN users u ON u.id=j.customer_id WHERE j.kind='image' AND j.status IN ('queued','processing') ORDER BY j.created_at ASC,j.message_id ASC LIMIT ?`).bind(limit).all();
           const jobs=[];for(const r of rows.results)jobs.push({...r,...(await imageJobInfo(env,r.message_id))});
           return json({ok:true,kind:'image',jobs,metrics:(await queueMetrics(env,staff.id)).image});
+        }
+        if(path==="/api/staff/typing"&&request.method==="POST"){
+          const b=await body(request);
+          let to=parseInt(b.to||b.receiver_id||"0",10);
+          if(!to&&b.to_username){const p0=await env.DB.prepare("SELECT id FROM users WHERE username=?").bind(String(b.to_username).trim().toLowerCase()).first();to=p0?p0.id:0;}
+          if(!to)return json({error:"Người nhận không hợp lệ"},400);
+          const state=["typing","processing","writing_code","creating_image","off"].includes(String(b.state||""))?String(b.state):"processing";
+          await ensureQueue(env);
+          const open=await env.DB.prepare("SELECT staff_id FROM support_jobs WHERE customer_id=? AND status IN ('queued','processing') ORDER BY created_at DESC LIMIT 1").bind(to).first().catch(()=>null);
+          const fromId=open?open.staff_id:staff.id;
+          await notifyTyping(env,fromId,to,state);
+          return json({ok:true,to,state,from_id:fromId});
         }
         if(path==="/api/staff/metrics"&&request.method==="GET"){
           return json({ok:true,metrics:await queueMetrics(env,staff.id)});
@@ -3232,11 +3265,13 @@ export default {
           const peer=await env.DB.prepare("SELECT id,username FROM users WHERE id=?").bind(to).first();
           if(!peer)return json({error:"Không tìm thấy người dùng"},404);
           const replyJobId=parseInt(b.reply_to_message_id||b.job_message_id||"0",10)||0;
+          let senderId=staff.id;
           const replyWorkerId=/^[A-Za-z0-9_.:-]{1,80}$/.test(String(b.worker_id||""))?String(b.worker_id):"staff-"+staff.id;
           if(replyJobId){
             await ensureQueue(env);
-            const job=await env.DB.prepare("SELECT * FROM support_jobs WHERE message_id=? AND staff_id=?").bind(replyJobId,staff.id).first();
+            const job=await env.DB.prepare("SELECT * FROM support_jobs WHERE message_id=?").bind(replyJobId).first();
             if(!job)return json({error:"Không tìm thấy job"},404);
+            senderId=job.staff_id;
             if(job.customer_id!==to)return json({error:"Job không thuộc khách này"},400);
             if(job.status==="done")return json({ok:true,dedup:true,job_status:"done",message_id:replyJobId});
             if(job.status==="processing"&&job.claimed_by!==replyWorkerId&&job.lease_until>Date.now())
@@ -3247,30 +3282,30 @@ export default {
             }
           }
           const clientId=/^[A-Za-z0-9_-]{8,64}$/.test(String(b.client_id||""))?String(b.client_id):null;
-          if(clientId){const dup=await env.DB.prepare("SELECT id,created_at FROM messages WHERE sender_id=? AND client_id=?").bind(staff.id,clientId).first();if(dup)return json({ok:true,id:dup.id,created_at:dup.created_at,dedup:true});}
-          const recent=await env.DB.prepare("SELECT COUNT(*) AS c FROM messages WHERE sender_id=? AND created_at>?").bind(staff.id,Date.now()-60000).first();
+          if(clientId){const dup=await env.DB.prepare("SELECT id,created_at FROM messages WHERE sender_id=? AND client_id=?").bind(senderId,clientId).first();if(dup)return json({ok:true,id:dup.id,created_at:dup.created_at,dedup:true});}
+          const recent=await env.DB.prepare("SELECT COUNT(*) AS c FROM messages WHERE sender_id IN (?,?) AND created_at>?").bind(staff.id,senderId,Date.now()-60000).first();
           if(recent.c>=60)return json({error:"Gửi quá nhanh, chờ một chút"},429);
           const nowMs=Date.now(); let res;
-          try{res=await env.DB.prepare("INSERT INTO messages(sender_id,receiver_id,text,created_at,client_id) VALUES(?,?,?,?,?)").bind(staff.id,to,text,nowMs,clientId).run();}
-          catch(e){if(clientId){const dup=await env.DB.prepare("SELECT id,created_at FROM messages WHERE sender_id=? AND client_id=?").bind(staff.id,clientId).first();if(dup)return json({ok:true,id:dup.id,created_at:dup.created_at,dedup:true});}throw e;}
+          try{res=await env.DB.prepare("INSERT INTO messages(sender_id,receiver_id,text,created_at,client_id) VALUES(?,?,?,?,?)").bind(senderId,to,text,nowMs,clientId).run();}
+          catch(e){if(clientId){const dup=await env.DB.prepare("SELECT id,created_at FROM messages WHERE sender_id=? AND client_id=?").bind(senderId,clientId).first();if(dup)return json({ok:true,id:dup.id,created_at:dup.created_at,dedup:true});}throw e;}
           if(imageBytes){await ensureImageTable(env);await env.DB.prepare("INSERT OR IGNORE INTO message_images(message_id,mime,data,width,height,size,created_at) VALUES(?,?,?,?,?,?,?)").bind(res.meta.last_row_id,imageMime,imageBytes,imageWidth,imageHeight,imageBytes.length,nowMs).run();}
           if(attachment)await storeFile(env,res.meta.last_row_id,attachment,nowMs);
-          if(b.mark_read!==false)await env.DB.prepare("UPDATE messages SET read_at=? WHERE sender_id=? AND receiver_id=? AND read_at IS NULL").bind(Date.now(),to,staff.id).run();
+          if(b.mark_read!==false){const sIds2=await staffIds(env);if(sIds2.length)await env.DB.prepare("UPDATE messages SET read_at=? WHERE sender_id=? AND receiver_id IN ("+sIds2.map(()=>'?').join(',')+") AND read_at IS NULL").bind(Date.now(),to,...sIds2).run();}
           let replyThreadId=null;
           try{
             await ensureAiTables(env);
-            const lt=await env.DB.prepare("SELECT tm.thread_id FROM messages m JOIN ai_thread_map tm ON tm.message_id=m.id WHERE m.sender_id=? AND m.receiver_id=? ORDER BY m.id DESC LIMIT 1").bind(to,staff.id).first();
+            const lt=await env.DB.prepare("SELECT tm.thread_id FROM messages m JOIN ai_thread_map tm ON tm.message_id=m.id WHERE m.sender_id=? AND m.receiver_id=? ORDER BY m.id DESC LIMIT 1").bind(to,senderId).first();
             if(lt&&lt.thread_id){replyThreadId=lt.thread_id;await mapMessageThread(env,res.meta.last_row_id,replyThreadId,to,null);}
           }catch(e){}
-          await notifyMessage(env,{id:res.meta.last_row_id,sender_id:staff.id,receiver_id:to,text,created_at:nowMs,client_id:clientId,thread_id:replyThreadId,has_image:imageBytes?1:0,has_file:attachment?1:0,file_name:attachment?attachment.name:null,file_mime:attachment?attachment.mime:null,file_size:attachment?attachment.bytes.length:null});
+          await notifyMessage(env,{id:res.meta.last_row_id,sender_id:senderId,receiver_id:to,text,created_at:nowMs,client_id:clientId,thread_id:replyThreadId,has_image:imageBytes?1:0,has_file:attachment?1:0,file_name:attachment?attachment.name:null,file_mime:attachment?attachment.mime:null,file_size:attachment?attachment.bytes.length:null});
           let jobDone=false;
           try{
             await ensureQueue(env);
             if(replyJobId)jobDone=await finishJob(env,staff.id,replyJobId,replyWorkerId);
             else{
               // Backward compatibility: a plain staff reply completes that customer's oldest open job.
-              const open=await env.DB.prepare(`SELECT message_id,claimed_by FROM support_jobs WHERE staff_id=? AND customer_id=?
-                AND status IN ('queued','processing') ORDER BY priority DESC,created_at ASC LIMIT 1`).bind(staff.id,to).first();
+              const open=await env.DB.prepare(`SELECT message_id,claimed_by FROM support_jobs WHERE customer_id=?
+                AND status IN ('queued','processing') ORDER BY priority DESC,created_at ASC LIMIT 1`).bind(to).first();
               if(open)jobDone=await finishJob(env,staff.id,open.message_id,open.claimed_by||replyWorkerId);
             }
           }catch(e){}

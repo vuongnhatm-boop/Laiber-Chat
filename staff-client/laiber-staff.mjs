@@ -116,11 +116,12 @@ async function listenWs() {
   connect();
 }
 const MIME={png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mp3:"audio/mpeg",wav:"audio/wav",ogg:"audio/ogg",pdf:"application/pdf",zip:"application/zip",txt:"text/plain",md:"text/markdown",html:"text/html",htm:"text/html",py:"text/x-python",ts:"text/typescript",tsx:"text/typescript",jsx:"text/javascript",java:"text/x-java-source",c:"text/x-c",cpp:"text/x-c++",cs:"text/x-csharp",php:"application/x-httpd-php",rb:"text/x-ruby",go:"text/x-go",rs:"text/x-rust",sh:"application/x-sh",sql:"application/sql",css:"text/css",js:"text/javascript",json:"application/json",csv:"text/csv",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",ppt:"application/vnd.ms-powerpoint",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation"};
-async function reply(toUsername, text, filePath, asImage=false) {
+async function reply(toUsername, text, filePath, asImage=false, jobId=null) {
   // Ba chấm bay bay phía khách ngay khi staff bắt đầu rep (server cũng tự bật
   // khi khách gửi và tự tắt khi rep xong; đây là lớp dự phòng).
   try { await typing(toUsername, asImage ? "creating_image" : "processing"); } catch {}
   const body = { to_username: toUsername, text: text || "", client_id: clientId() };
+  if (jobId) { body.reply_to_message_id = Number(jobId); body.worker_id = workerId(); }
   if (filePath) {
     const buf = fs.readFileSync(filePath);
     if (asImage) {
@@ -170,7 +171,10 @@ async function download(kind, messageId, outPath) {
   fs.writeFileSync(name, buf);
   console.log(JSON.stringify({ ok: true, kind, message_id: id, path: name, bytes: buf.length, type }));
 }
-const workerId=()=>process.env.LAIBER_STAFF_WORKER_ID||("worker-"+os.hostname()).slice(0,80);
+const workerId=()=>{if(process.env.LAIBER_STAFF_WORKER_ID)return process.env.LAIBER_STAFF_WORKER_ID;
+  let u=process.env.LAIBER_STAFF_USERNAME||"staff";
+  try{u=JSON.parse(fs.readFileSync(TOKEN_FILE,"utf8")).user?.username||u;}catch{}
+  return (u+"-"+os.hostname()).replace(/[^A-Za-z0-9_.:-]/g,"-").slice(0,80);};
 async function queue(){return api("/api/staff/queue?limit=50",{token:needToken()});}
 async function claim(limit=1,kind){return api("/api/staff/claim",{method:"POST",token:needToken(),body:{worker_id:workerId(),limit:Number(limit)||1,kind}});}
 async function imageQueue(){return api("/api/staff/image-queue?limit=100",{token:needToken()});}
@@ -198,6 +202,7 @@ try {
   else if (cmd === "listen") await listen();
   else if (cmd === "listen-ws") await listenWs();
   else if (cmd === "reply") await reply(a, [b, ...rest].join(" "));
+  else if (cmd === "reply-job") await reply(b, rest.join(" "), null, false, a);
   else if (cmd === "image") await reply(a, rest.join(" "), b, true);
   else if (cmd === "file") await reply(a, rest.join(" "), b);
   else if (cmd === "download-image") await download("image", a, b);
@@ -223,6 +228,7 @@ try {
   node laiber-staff.mjs listen                # long-poll realtime (không cần cài thêm)
   node laiber-staff.mjs listen-ws             # WebSocket (cần: npm i ws)
   node laiber-staff.mjs reply <username> <nội dung>
+  node laiber-staff.mjs reply-job <message_id> <username> <nội dung>  # rep đúng job đã claim (staff song song)
   node laiber-staff.mjs image <username> <đường-dẫn-ảnh> [caption]
   node laiber-staff.mjs file <username> <đường-dẫn-file> [caption]  # HTML/ZIP/code/mọi định dạng, multipart, tối đa 8MB
   node laiber-staff.mjs download-image <message_id> [đường-dẫn-ra]  # tải ảnh khách gửi cho staff
